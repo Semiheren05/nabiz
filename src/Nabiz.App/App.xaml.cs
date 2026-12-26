@@ -55,7 +55,8 @@ public partial class App : Application
         updates = new UpdateService(settings, () => games.Measured is not null);
         updates.Available += v => Dispatcher.BeginInvoke(() => tray?.Notify($"Nabız {v} hazır. İndirme sayfasını açmak için tıkla.", UpdateService.OpenDownloadPage));
         updates.Start();
-        AutoStart.Repair();
+        // İşlemci sıcaklığı açıkken kayıt yerine aşağıdaki görev kullanılır.
+        AutoStart.Repair(settings.Current is { StartWithWindows: true, CpuTempEnabled: false });
         tray = new TrayIcon(ShowMain, ToggleOverlay, Exit_);
         hotkey = new Hotkey();
         ApplySettings();

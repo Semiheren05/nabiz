@@ -42,8 +42,11 @@ static class AutoStart
         }
     }
 
-    /// <summary>Kurulu kopya açılınca, başlangıç kaydı eski bir yeri gösteriyorsa düzeltir.</summary>
-    public static void Repair()
+    /// <summary>
+    /// Kurulu kopya açılınca, başlangıç kaydı eski bir yeri gösteriyorsa düzeltir. Program kaldırılıp ayarlar korunarak
+    /// yeniden kurulduysa kayıt silinmiştir; ayar açıksa yeniden yazılır.
+    /// </summary>
+    public static void Repair(bool wanted)
     {
         var exe = Environment.ProcessPath!;
         var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nabiz") + Path.DirectorySeparatorChar;
@@ -51,7 +54,8 @@ static class AutoStart
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            if (key?.GetValue(Name) is string old && old != Command(exe)) SetRunKey(Command(exe));
+            var old = key?.GetValue(Name) as string;
+            if (old is null ? wanted : old != Command(exe)) SetRunKey(Command(exe));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException) { Log.Error("başlangıç", e); }
     }
