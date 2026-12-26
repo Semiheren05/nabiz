@@ -1,0 +1,7 @@
+﻿Nabız; internet gecikmesini, sıcaklıkları ve oyunlardaki FPS'i gösteren ücretsiz bir programdır.
+
+• Nabız olduğu gibi sunulur, garanti verilmez. Kullanımından doğabilecek zararlardan yazarı sorumlu tutulamaz. Bağlayıcı metin, programla birlikte kurulan LICENSE.txt dosyasındaki MIT lisansıdır.
+
+• Ayarların ve oyun raporların yalnızca bu bilgisayarda durur. Nabız internete ping ölçmek, günde bir kez yeni sürüme bakmak ve sen başlatırsan hız testi yapmak için bağlanır.
+
+• FPS ölçümü kapalı gelir. Açarsan ne değişeceği anlatılır ve onayın istenir.

@@ -32,19 +32,23 @@ dotnet test --project tests/Nabiz.Core.Tests
 dotnet publish src/Nabiz.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
 ```
 
-`publish\Nabiz.App.exe` kurulmadan da çalışır; FPS için yanındaki `tools` klasörü de gerekir. `Program Files` altına kurmak için yönetici PowerShell'de:
+Kurulum dosyasını üretmek için (Inno Setup 6 gerekir):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\kur.ps1
+powershell -ExecutionPolicy Bypass -File scripts\paketle.ps1
 ```
 
-Kaldırmak için sonuna `-Kaldir` ekle.
+Sonuç `cikti` klasöründedir.
 
 ## Denenmedi
 
 - AMD ve Intel ekran kartları, dizüstüler
 - PawnIO ile işlemci sıcaklığı, yönetici modu ve yönetici başlangıç görevi
-- `kur.ps1` ile kurulum ve kaldırma
+- Kurulum programı ve kaldırma
 - Microsoft Store (UWP) oyunlarının tanınması
 - Minecraft gibi OpenGL oyunlarında ve hile korumalı oyunlarda FPS
 - Wi-Fi'ı kapatıp açma, uykudan uyanma
+
+## Lisans ve sorumluluk
+
+Nabız [MIT lisansıyla](LICENSE) dağıtılır. Olduğu gibi sunulur, garanti verilmez; kullanımından doğabilecek zararlardan yazarı sorumlu tutulamaz. Kullanılan parçaların lisansları [lisanslar](lisanslar/UCUNCU-TARAF.txt) klasöründedir.
