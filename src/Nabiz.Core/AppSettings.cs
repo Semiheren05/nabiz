@@ -30,7 +30,7 @@ public sealed record AppSettings
             CpuTemp = CpuTemp is { IsValid: true } ? CpuTemp : d.CpuTemp,
             GpuTemp = GpuTemp is { IsValid: true } ? GpuTemp : d.GpuTemp,
             OverlayOpacity = OverlayOpacity is >= 0.3 and <= 1 ? OverlayOpacity : d.OverlayOpacity,
-            Hotkey = string.IsNullOrWhiteSpace(Hotkey) ? d.Hotkey : Hotkey,
+            Hotkey = Hotkey is not null && HotkeyCombo.IsValid(Hotkey) ? Hotkey : d.Hotkey,
             OverlayItems = items.Length > 0 ? items : d.OverlayItems,
             SpeedDownMbps = SpeedDownMbps > 0 ? SpeedDownMbps : null,
             SpeedUpMbps = SpeedUpMbps > 0 ? SpeedUpMbps : null,

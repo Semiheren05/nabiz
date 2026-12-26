@@ -63,4 +63,33 @@ public class LagDetectiveTests
         Assert.False(Eval(Window(5, 3, 300, 300)).IsBad);
         Assert.False(Eval(Window(60, null, null, null, connected: false)).IsBad);
     }
+
+    [Fact]
+    public void Yavas_ama_kayipsiz_adres_iyi_adresi_golgelemez()
+    {
+        var w = Window(60, 3, 300, 15);
+        w[10] = w[10] with { InternetBMs = null };
+        Assert.Equal(Verdict.Good, Eval(w).Verdict);
+    }
+
+    [Fact]
+    public void Dalgali_adres_iyi_adresi_golgelemez()
+    {
+        var w = Window(60, 3, 14, 15);
+        for (var i = 0; i < 60; i += 3) w[i] = w[i] with { InternetAMs = 70 };
+        Assert.Equal(Verdict.Good, Eval(w).Verdict);
+    }
+
+    [Theory]
+    [InlineData(20, Verdict.BadProvider)]
+    [InlineData(21, Verdict.BadLocal)]
+    public void Modem_gecikme_siniri(double gw, Verdict v) => Assert.Equal(v, Eval(Window(60, gw, 120, 130)).Verdict);
+
+    [Fact]
+    public void Modem_kaybi_tek_basina_kotudur()
+    {
+        var w = Window(60, 3, 120, 130);
+        for (var i = 0; i < 3; i++) w[i * 5] = w[i * 5] with { GatewayMs = null };
+        Assert.Equal(Verdict.BadLocal, Eval(w).Verdict);
+    }
 }

@@ -27,7 +27,8 @@ public static class LagDetective
                 LinkStats.From(recent.Select(s => s.InternetAMs).ToArray()),
                 LinkStats.From(recent.Select(s => s.InternetBMs).ToArray()),
             }
-            .OrderBy(s => s.LossRatio).ThenBy(s => s.MedianMs ?? double.MaxValue).First();
+            // Bir adres iyiyse internet iyidir; tek sunucunun sorunu lag sayılmaz.
+            .OrderBy(s => IsBad(s, internetLimitMs, 20)).ThenBy(s => s.LossRatio).ThenBy(s => s.MedianMs ?? double.MaxValue).First();
 
         Diagnosis Result(Verdict v, string text) => new(v, text, gateway, internet);
 

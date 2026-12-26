@@ -110,7 +110,7 @@
             <Slider x:Name="Opacity_" Grid.Column="1" Minimum="0.3" Maximum="1" ValueChanged="OnOpacity" AutomationProperties.Name="Arka plan koyuluğu"/>
             <TextBlock Text="Aç/kapat kısayolu" Grid.Row="1" VerticalAlignment="Center"/>
             <TextBox x:Name="HotkeyBox" Grid.Row="1" Grid.Column="1" Margin="0,6" IsReadOnly="True" PreviewKeyDown="OnHotkey"
-                     ToolTip="Kutuya tıklayıp yeni kısayola bas" AutomationProperties.Name="Aç/kapat kısayolu"/>
+                     ToolTip="Kutuya tıklayıp Ctrl, Alt ya da Win içeren bir kısayola bas" AutomationProperties.Name="Aç/kapat kısayolu"/>
           </Grid>
           <TextBlock x:Name="HotkeyProblem" Style="{StaticResource Problem}"/>
           <Button Content="Göstergeyi taşı" Margin="0,6,0,8" Click="OnMove"/>

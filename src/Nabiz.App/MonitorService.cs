@@ -68,7 +68,8 @@ sealed class MonitorService(SettingsService settings) : IDisposable
         using var reader = new HardwareReader();
         await Loop("donanım", Second, () =>
         {
-            Publish(reader.Read());
+            var r = reader.Read();
+            Publish(settings.Current.CpuTempEnabled ? r : r with { CpuTemp = null });
             return Task.CompletedTask;
         }, () => Publish(null));
     }
@@ -95,11 +96,13 @@ sealed class MonitorService(SettingsService settings) : IDisposable
         await Loop("ağ", Second, async () =>
         {
             var adapter = adapters.Current;
-            var (down, up) = traffic.Read(adapter);
+            double? down = null, up = null;
+            try { (down, up) = traffic.Read(adapter); }
+            catch (System.Net.NetworkInformation.NetworkInformationException e) { Log.Error("trafik", e); }
             var (g, a, b) = adapter is null ? (null, null, null) : await pings.ReadAsync(adapter.Gateway);
             Publish(new(DateTimeOffset.Now, adapter is not null, adapter?.IsWireless ?? false, g, a, b, down ?? 0, up ?? 0),
                 adapter?.NetworkId, down, up);
-        }, () => { lock (gate) { current = current with { Ping = null, DownMbps = null, UpMbps = null }; history[GraphMetric.Ping].Add(null); } });
+        }, () => { lock (gate) { Restart(); current = current with { Ping = null, DownMbps = null, UpMbps = null }; history[GraphMetric.Ping].Add(null); } });
     }
 
     void Publish(PingSample sample, string? networkId, double? down, double? up)
@@ -159,6 +162,7 @@ sealed class MonitorService(SettingsService settings) : IDisposable
     {
         SystemEvents.PowerModeChanged -= OnPower;
         stop.Cancel();
-        Task.WaitAll(loops, TimeSpan.FromSeconds(3));
+        try { Task.WaitAll(loops, TimeSpan.FromSeconds(3)); }
+        catch (AggregateException e) { Log.Error("kapanış", e.InnerException ?? e); }
     }
 }

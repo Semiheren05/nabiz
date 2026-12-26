@@ -67,7 +67,8 @@ static class AutoStart
               <Actions Context="A"><Exec><Command>{SecurityElement.Escape(exe)}</Command><Arguments>{HiddenArgument}</Arguments></Exec></Actions>
             </Task>
             """;
-        var file = Path.GetTempFileName();
+        // Kurulum klasörünü yalnızca yöneticiler yazabilir; geçici klasördeki dosya araya girilip değiştirilebilirdi.
+        var file = Path.Combine(Path.GetDirectoryName(exe)!, "baslangic.xml");
         try
         {
             File.WriteAllText(file, xml, Encoding.Unicode);

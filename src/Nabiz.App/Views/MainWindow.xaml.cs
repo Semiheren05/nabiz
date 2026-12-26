@@ -46,6 +46,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        SaveLimits();
         if (!app.IsExiting) { e.Cancel = true; Hide(); }
         else speedTest?.Cancel();
         base.OnClosing(e);
@@ -199,7 +200,8 @@ public partial class MainWindow : Window
         Opacity_.Value = s.OverlayOpacity;
         HotkeyBox.Text = s.Hotkey;
         HotkeyProblem.Text = app.HotkeyWorks ? "" : "Bu kısayolu başka bir program kullanıyor.";
-        ShowLimits(s);
+        // Kullanıcı sınır yazarken ya da hatayı düzeltirken yazdığını silme.
+        if (LimitProblem.Text == "" && !new[] { PingY, PingR, CpuY, CpuR, GpuY, GpuR }.Any(b => b.IsKeyboardFocusWithin)) ShowLimits(s);
         NotifyOn.IsChecked = s.Notifications;
         CpuTempOn.IsChecked = s.CpuTempEnabled;
         CpuTempNote.Text = !s.CpuTempEnabled ? "PawnIO sürücüsü ve yönetici izni gerekir."
@@ -247,7 +249,7 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Tab) return;
         e.Handled = true;
-        if (Hotkey.Describe(e) is { } combo) settings.Update(s => s with { Hotkey = combo });
+        if (Hotkey.Describe(e) is { } combo && HotkeyCombo.IsValid(combo)) settings.Update(s => s with { Hotkey = combo });
     }
 
     void OnMove(object sender, RoutedEventArgs e) => app.MoveOverlay();

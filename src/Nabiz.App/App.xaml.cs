@@ -46,6 +46,9 @@ public partial class App : Application
         hotkey = new Hotkey();
         ApplySettings();
         settings.Changed += () => Dispatcher.BeginInvoke(ApplySettings);
+        if (!hidden && Elevation.IsAdmin && settings.Current is { StartWithWindows: true, CpuTempEnabled: true }
+            && AutoStart.Apply(true, true) is { } problem && wait > TimeSpan.Zero)
+            tray.Notify($"Windows'la açılınca işlemci sıcaklığı görünmez. {problem}");
         timer.Tick += (_, _) => Render();
         timer.Start();
         if (!hidden) ShowMain();
@@ -61,9 +64,11 @@ public partial class App : Application
     {
         if (IsExiting) return;
         var s = settings.Current;
-        if (s.Hotkey != registeredHotkey)
+        if (s.Hotkey != registeredHotkey || !HotkeyWorks)
         {
             HotkeyWorks = hotkey!.TryRegister(s.Hotkey, ToggleOverlay);
+            if (!HotkeyWorks && s.Hotkey != registeredHotkey)
+                tray!.Notify($"{s.Hotkey} kısayolunu başka bir program kullanıyor. Ayarlardan değiştirebilirsin.");
             registeredHotkey = s.Hotkey;
         }
         if (s.OverlayVisible)

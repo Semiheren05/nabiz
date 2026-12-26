@@ -79,7 +79,8 @@ public partial class OverlayWindow : Window
         {
             case "ping":
                 if (d.InternetMs is { } ms) yield return (Ui.Ms(ms), Ui.LevelBrush(ms, s.Ping));
-                else if (d.Ping is not null) yield return ("bağlantı yok", Ui.Brush("Bad"));
+                else if (d.Ping is { AdapterConnected: false }) yield return ("ağ yok", Ui.Brush("Bad"));
+                else if (d.Ping is not null) yield return ("cevap yok", Ui.Brush("Warn"));
                 break;
             case "cpu" when h?.CpuTemp is not null || h?.CpuLoad is not null:
                 yield return ("CPU", muted);
@@ -121,6 +122,7 @@ public partial class OverlayWindow : Window
         Frame.BorderBrush = Brushes.Transparent;
         Cursor = null;
         ApplyStyle();
+        Place();
     }
 
     protected override void OnClosed(EventArgs e)
