@@ -2,6 +2,7 @@ namespace Nabiz.Core;
 
 public sealed record AppSettings
 {
+    public const string Rings = "halkali", Plain = "sade";
     public static readonly IReadOnlyList<string> KnownOverlayItems = ["fps", "ping", "cpu", "gpu", "ram", "net"];
 
     public Threshold Ping { get; init; } = new(50, 80);
@@ -11,6 +12,8 @@ public sealed record AppSettings
     public bool StartWithWindows { get; init; }
     public bool CpuTempEnabled { get; init; }
     public bool OverlayVisible { get; init; } = true;
+    /// <summary>"halkali" ya da "sade"</summary>
+    public string OverlayStyle { get; init; } = Rings;
     public double OverlayOpacity { get; init; } = 0.85;
     public double? OverlayX { get; init; }
     public double? OverlayY { get; init; }
@@ -53,6 +56,7 @@ public sealed record AppSettings
             Ping = Ping is { IsValid: true } ? Ping : d.Ping,
             CpuTemp = CpuTemp is { IsValid: true } ? CpuTemp : d.CpuTemp,
             GpuTemp = GpuTemp is { IsValid: true } ? GpuTemp : d.GpuTemp,
+            OverlayStyle = OverlayStyle is Rings or Plain ? OverlayStyle : d.OverlayStyle,
             OverlayOpacity = OverlayOpacity is >= 0.3 and <= 1 ? OverlayOpacity : d.OverlayOpacity,
             Hotkey = Hotkey is not null && HotkeyCombo.IsValid(Hotkey) ? Hotkey : d.Hotkey,
             OverlayItems = items.Length > 0 ? items : d.OverlayItems,

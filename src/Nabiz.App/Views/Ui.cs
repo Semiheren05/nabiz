@@ -8,6 +8,11 @@ namespace Nabiz.App.Views;
 
 static class Ui
 {
+    public static readonly Typeface Face = new((FontFamily)Application.Current.Resources["Face"], FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+
+    /// <summary>Sınır aşılmadıkça ölçümün kendi rengi.</summary>
+    public static Brush OwnBrush(string own, double value, Threshold t) => t.LevelOf(value) == Level.Normal ? Brush(own) : LevelBrush(value, t);
+
     public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
     public static Brush LevelBrush(double value, Threshold t) => Brush(t.LevelOf(value) switch

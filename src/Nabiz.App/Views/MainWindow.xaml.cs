@@ -13,9 +13,9 @@ using Nabiz.Core.Games;
 
 namespace Nabiz.App.Views;
 
-sealed record Card(string Title, string Value, string Detail, Brush Brush);
-sealed record Graph(string Title, IReadOnlyList<double?> Values, double Maximum);
-sealed record ProgramRow(string Name, string Cpu, string Ram, string Gpu);
+sealed record Graph(string Title, IReadOnlyList<double?> Values, double Maximum, Brush Stroke);
+sealed record ProgramRow(string Name, string Cpu, string Ram, string Gpu, double CpuValue, double GpuValue);
+sealed record RingItem(Dial Dial, TextBlock Value, FrameworkElement Root);
 
 sealed record ReportRow(GameReport Report, string Title, string Detail);
 
@@ -29,7 +29,8 @@ public partial class MainWindow : Window
     ProcessReader? processReader;
     IReadOnlyList<ProcessUsage> processes = [];
     bool readingProcesses, loading, reportsStale;
-    string? shownReport;
+    string? shownReport, openGraph;
+    readonly Dictionary<string, RingItem> rings = [];
     CancellationTokenSource? speedTest;
 
     internal MainWindow(App app, MonitorService monitor, GameService games, SettingsService settings)
@@ -48,7 +49,12 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         var dark = 1;
-        Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, sizeof(int));
+        var handle = new WindowInteropHelper(this).Handle;
+        Native.DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+        // Başlık çubuğu pencereyle aynı renk (Windows 11); sıra mavi, yeşil, kırmızı.
+        var c = ((SolidColorBrush)Ui.Brush("Back")).Color;
+        var caption = c.B << 16 | c.G << 8 | c.R;
+        Native.DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -74,47 +80,106 @@ public partial class MainWindow : Window
 
     void RenderGeneral(Snapshot d)
     {
-        var (s, h, ink) = (settings.Current, d.Hardware, Ui.Brush("Ink"));
-        var cards = new List<Card>();
-        if (d.InternetMs is { } ms) cards.Add(new("İnternet", Ui.Ms(ms), d.Diagnosis.Text, Ui.LevelBrush(ms, s.Ping)));
-        else if (d.Ping is not null) cards.Add(new("İnternet", "Cevap yok", d.Diagnosis.Text, Ui.Brush("Bad")));
+        var (s, h) = (settings.Current, d.Hardware);
+        var status = Status.Of(d.Diagnosis, h, s, monitor.LagEvents.FirstOrDefault());
+        Headline.Text = status.Headline;
+        Headline.Foreground = Ui.Brush(status.Level switch { Level.Red => "Bad", Level.Yellow => "Warn", _ => "Ink" });
+        HeadlineDetail.Text = status.Detail;
 
-        if (h?.CpuTemp is { } ct) cards.Add(new("İşlemci", $"{ct:0}°", h.CpuLoad is { } l ? $"%{l:0} kullanımda" : "", Ui.LevelBrush(ct, s.CpuTemp)));
-        else if (h?.CpuLoad is { } load) cards.Add(new("İşlemci", $"%{load:0}", "kullanımda", ink));
+        var pulse = monitor.HistoryOf(GraphMetric.Ping).TakeLast(40).Select(v => v is null ? 1 : Gauge.Ping(v, s.Ping)).ToList();
+        if (d.InternetMs is { } ms) NetDial.Set(Gauge.Ping(ms, s.Ping), Ui.OwnBrush("Net", ms, s.Ping), ms < 1 ? "<1" : $"{ms:0}", "ms", "İnternet", Ui.Brush("Net"), pulse: pulse);
+        else if (d.Ping is null) NetDial.Set(0, Ui.Brush("Net"), "…", "", "İnternet");
+        else NetDial.Set(1, Ui.Brush("Bad"), "yok", d.Ping.AdapterConnected ? "cevap" : "ağ", "İnternet", Ui.Brush("Net"));
 
-        if (h?.GpuTemp is { } gt) cards.Add(new("Ekran kartı", $"{gt:0}°", h.GpuLoad is { } l ? $"%{l:0} kullanımda" : "", Ui.LevelBrush(gt, s.GpuTemp)));
-        else if (h?.GpuLoad is { } load) cards.Add(new("Ekran kartı", $"%{load:0}", "kullanımda", ink));
+        Chip(GpuButton, GpuDial, h?.GpuTemp, h?.GpuLoad, "Gpu", "Ekran kartı", s.GpuTemp);
+        Chip(CpuButton, CpuDial, h?.CpuTemp, h?.CpuLoad, "Cpu", "İşlemci", s.CpuTemp);
 
-        if (h is { RamUsedGb: { } ram, RamTotalGb: { } ramTotal }) cards.Add(new("RAM", $"{ram:0.0} GB", $"toplam {ramTotal:0} GB", ink));
-        if (h?.GpuMemUsedMb is { } vram) cards.Add(new("Ekran kartı belleği", $"{vram / 1024:0.0} GB",
-            h.GpuMemTotalMb is { } total ? $"toplam {total / 1024:0} GB" : "", ink));
-        if (d is { DownMbps: { } down, UpMbps: { } up }) cards.Add(new("Trafik", $"↓ {Ui.Speed(down)}", $"↑ {Ui.Speed(up)}", ink));
-        foreach (var (name, used) in d.DiskUsedPercent) cards.Add(new($"Disk {name}", $"%{used:0}", "dolu", ink));
-        Cards.ItemsSource = cards;
-
-        var ping = monitor.HistoryOf(GraphMetric.Ping);
-        Graphs.ItemsSource = new Graph[]
+        var seen = new HashSet<string>();
+        void Ring(string name, string value, double? fraction, bool nearFull = false)
         {
-            new("Gecikme", ping, Math.Max(s.Ping.Red, ping.Max() ?? 0)),
-            new("İşlemci kullanımı", monitor.HistoryOf(GraphMetric.CpuLoad), 100),
-            new("İşlemci sıcaklığı", monitor.HistoryOf(GraphMetric.CpuTemp), 100),
-            new("Ekran kartı kullanımı", monitor.HistoryOf(GraphMetric.GpuLoad), 100),
-            new("Ekran kartı sıcaklığı", monitor.HistoryOf(GraphMetric.GpuTemp), 100),
-        }.Where(g => g.Values.Any(v => v.HasValue)).ToList();
+            seen.Add(name);
+            if (!rings.TryGetValue(name, out var item)) rings[name] = item = AddRing(name, fraction.HasValue);
+            item.Value.Text = value;
+            if (fraction is { } f) item.Dial.Set(f, Ui.Brush(nearFull ? "Warn" : "Ink"));
+        }
+        if (h is { RamUsedGb: { } ram, RamTotalGb: { } ramAll }) Ring("RAM", $"{ram:0} / {ramAll:0} GB", Gauge.Fraction(ram, ramAll), ram >= 0.9 * ramAll);
+        if (h is { GpuMemUsedMb: { } mem, GpuMemTotalMb: { } memAll }) Ring("Kart belleği", $"{mem / 1024:0.0} / {memAll / 1024:0} GB", Gauge.Fraction(mem, memAll), mem >= 0.9 * memAll);
+        foreach (var (name, used) in d.DiskUsedPercent) Ring($"Disk {name.TrimEnd('\\', ':')}", $"%{used:0} dolu", Gauge.Fraction(used, 100), used >= 90);
+        if (d is { DownMbps: { } down, UpMbps: { } up }) Ring("Trafik", $"↓ {Ui.Speed(down)}\n↑ {Ui.Speed(up)}", null);
+        foreach (var gone in rings.Keys.Where(k => !seen.Contains(k)).ToList()) { Rings.Children.Remove(rings[gone].Root); rings.Remove(gone); }
+
+        RenderGraphs(s);
     }
 
+    /// <summary>Dış halka sıcaklık, iç halka doluluk. Sıcaklık okunamıyorsa tek halka doluluğu gösterir.</summary>
+    static void Chip(Button button, Dial dial, double? temp, double? load, string own, string label, Threshold limit)
+    {
+        button.Visibility = temp is null && load is null ? Visibility.Hidden : Visibility.Visible;
+        if (temp is { } t) dial.Set(Gauge.Fraction(t, 100), Ui.OwnBrush(own, t, limit), $"{t:0}°", load is { } l ? $"%{l:0} dolu" : "", label, Ui.Brush(own), load is null ? null : Gauge.Fraction(load, 100));
+        else if (load is { } only) dial.Set(Gauge.Fraction(only, 100), Ui.Brush(own), $"%{only:0}", "dolu", label);
+    }
+
+    RingItem AddRing(string name, bool withRing)
+    {
+        var dial = new Dial { Kind = DialKind.Ring, Width = 52, Height = 52, Margin = new(0, 0, 12, 0), Visibility = withRing ? Visibility.Visible : Visibility.Collapsed };
+        var value = new TextBlock { Foreground = Ui.Brush("Muted"), FontSize = 13 };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = name, FontSize = 16 }, value } };
+        var root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 4, 20, 10), Children = { dial, words } };
+        Rings.Children.Add(root);
+        return new(dial, value, root);
+    }
+
+    void OnDial(object sender, RoutedEventArgs e)
+    {
+        var tag = (string)((Button)sender).Tag;
+        openGraph = openGraph == tag ? null : tag;
+        RenderGraphs(settings.Current);
+    }
+
+    void RenderGraphs(AppSettings s)
+    {
+        GraphPanel.Visibility = openGraph is null ? Visibility.Collapsed : Visibility.Visible;
+        GraphHint.Visibility = openGraph is null ? Visibility.Visible : Visibility.Collapsed;
+        if (openGraph is null) return;
+        Graph Of(string title, GraphMetric metric, string color) => new(title, monitor.HistoryOf(metric), 100, Ui.Brush(color));
+        var ping = Of("Gecikme", GraphMetric.Ping, "Net");
+        Graph[] graphs = openGraph switch
+        {
+            "gpu" => [Of("Ekran kartı sıcaklığı", GraphMetric.GpuTemp, "Gpu"), Of("Ekran kartı doluluğu", GraphMetric.GpuLoad, "Ink")],
+            "cpu" => [Of("İşlemci sıcaklığı", GraphMetric.CpuTemp, "Cpu"), Of("İşlemci doluluğu", GraphMetric.CpuLoad, "Ink")],
+            _ => [ping with { Maximum = Math.Max(s.Ping.Red, ping.Values.Max() ?? 0) }],
+        };
+        Graphs.ItemsSource = graphs.Where(g => g.Values.Any(v => v.HasValue)).ToList();
+    }
     void RenderConnection(Snapshot d)
     {
         VerdictText.Text = d.Diagnosis.Text;
         VerdictText.Foreground = Ui.Brush(d.Diagnosis.Verdict switch
         {
-            Verdict.Good => "Good", Verdict.Measuring => "Muted", _ => "Bad",
+            Verdict.Good => "Ink", Verdict.Measuring => "Muted", _ => "Bad",
         });
+        RenderPath(d.Diagnosis);
         LinkText.Text = string.Join('\n', new[] { Describe("Modem", d.Diagnosis.Gateway), Describe("İnternet", d.Diagnosis.Internet) }.OfType<string>());
 
         var events = monitor.LagEvents;
         NoLag.Visibility = events.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         LagList.ItemsSource = events.Select(e => $"{e.Time:HH:mm:ss}   {e.Text}").ToList();
+    }
+
+    /// <summary>Bilgisayardan internete giden yolda sorunlu parçayı boyar.</summary>
+    void RenderPath(Diagnosis d)
+    {
+        var (home, web) = d.Verdict switch
+        {
+            Verdict.NoNetwork or Verdict.BadLocal => ("Bad", "Track"),
+            Verdict.BadProvider => ("Net", "Bad"),
+            Verdict.BadTrafficHeavy or Verdict.BadUnknownSource => ("Warn", "Warn"),
+            Verdict.Measuring => ("Track", "Track"),
+            _ => ("Net", "Net"),
+        };
+        (HomeLine.Fill, WebLine.Fill) = (Ui.Brush(home), Ui.Brush(web));
+        static string Text(LinkStats? s) => s is null ? "" : s.MedianMs is { } ms ? Ui.Ms(ms) : "cevap yok";
+        (HomeText.Text, WebText.Text) = (Text(d.Gateway), Text(d.Internet));
     }
 
     static string? Describe(string name, LinkStats? s) => s switch
@@ -195,7 +260,8 @@ public partial class MainWindow : Window
 
     void ShowPrograms() => Programs.ItemsSource = ProcessGrouping.Top(processes, (SortKey)SortBox.SelectedIndex)
         .Select(p => new ProgramRow(p.Name, $"%{p.CpuPercent:0.0}",
-            p.RamMb >= 1024 ? $"{p.RamMb / 1024:0.0} GB" : $"{p.RamMb:0} MB", p.GpuPercent is { } g ? $"%{g:0}" : "")).ToList();
+            p.RamMb >= 1024 ? $"{p.RamMb / 1024:0.0} GB" : $"{p.RamMb:0} MB", p.GpuPercent is { } g ? $"%{g:0}" : "",
+            p.CpuPercent, p.GpuPercent ?? 0)).ToList();
 
     // ---- Oyunlar ----
 
@@ -254,12 +320,20 @@ public partial class MainWindow : Window
         if (Reports.SelectedItem is not ReportRow { Report: var r }) return;
         ReportTitle.Text = $"{r.Game} · {Ui.Duration(r.PlayedSeconds)}";
         var facts = new List<string>();
-        if (r.MaxGpuTemp is { } gpu) facts.Add($"GPU en çok {gpu:0}°");
-        if (r.MaxCpuTemp is { } cpu) facts.Add($"CPU en çok {cpu:0}°");
-        facts.Add(r.HitchCount == 0 ? "takılma yok" : $"{r.HitchCount} takılma");
+        var s = settings.Current;
+        (ReportFps.Text, ReportLow.Text, ReportHitches.Text) = (r.AverageFps is { } a ? $"{a:0}" : "?", r.LowFps is { } low ? $"{low:0}" : "?", $"{r.HitchCount}");
+        ReportHitches.Foreground = Ui.Brush(r.HitchCount == 0 ? "Net" : "Ink");
+        void Heat(Dial dial, double? temp, string own, string label, Threshold limit)
+        {
+            dial.Visibility = temp is null ? Visibility.Collapsed : Visibility.Visible;
+            if (temp is { } v) dial.Set(Gauge.Fraction(v, 100), Ui.OwnBrush(own, v, limit), $"{v:0}°", "en çok", label, Ui.Brush(own));
+        }
+        Heat(ReportGpu, r.MaxGpuTemp, "Gpu", "Ekran kartı", s.GpuTemp);
+        Heat(ReportCpu, r.MaxCpuTemp, "Cpu", "İşlemci", s.CpuTemp);
         if (r.DropCount > 0) facts.Add($"{r.DropCount} FPS düşüşü");
         if (r.NetworkEvents.Count > 0) facts.Add($"{r.NetworkEvents.Count} bağlantı sorunu");
-        ReportSummary.Text = $"{Ui.FpsText(r)}\n{string.Join(" · ", facts)}";
+        ReportSummary.Text = string.Join(", ", facts);
+        ReportSummary.Visibility = facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ReportCompare.Text = r.CompareWith(Reports.Items.OfType<ReportRow>().Select(x => x.Report)) ?? "";
 
         static List<string> Lines(IEnumerable<ReportEvent> events) => [.. events.Select(x => $"{x.Time.LocalDateTime:HH:mm:ss}   {x.Text}")];
@@ -340,6 +414,7 @@ public partial class MainWindow : Window
         OverlayOn.IsChecked = s.OverlayVisible;
         foreach (var box in Items.Children.OfType<CheckBox>()) box.IsChecked = s.OverlayItems.Contains((string)box.Tag);
         Opacity_.Value = s.OverlayOpacity;
+        StyleBox.SelectedIndex = s.OverlayStyle == AppSettings.Plain ? 1 : 0;
         HotkeyBox.Text = s.Hotkey;
         HotkeyProblem.Text = app.HotkeyWorks ? "" : "Bu kısayolu başka bir program kullanıyor.";
         // Kullanıcı sınır yazarken ya da hatayı düzeltirken yazdığını silme.
@@ -400,6 +475,11 @@ public partial class MainWindow : Window
     void OnOpacity(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!loading && IsLoaded) settings.Update(s => s with { OverlayOpacity = Math.Round(e.NewValue, 2) });
+    }
+
+    void OnStyle(object sender, SelectionChangedEventArgs e)
+    {
+        if (!loading && IsLoaded) settings.Update(s => s with { OverlayStyle = StyleBox.SelectedIndex == 1 ? AppSettings.Plain : AppSettings.Rings });
     }
 
     void OnHotkey(object sender, KeyEventArgs e)

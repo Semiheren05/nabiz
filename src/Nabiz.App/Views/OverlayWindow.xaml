@@ -2,13 +2,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nabız göstergesi"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
-        FontFamily="Segoe UI" FontSize="14" MouseLeftButtonDown="OnDrag">
-  <Border x:Name="Frame" CornerRadius="6" Padding="10,5" BorderThickness="1" BorderBrush="Transparent">
-    <Border.Background><SolidColorBrush x:Name="Backdrop" Color="#0E1216"/></Border.Background>
+        FontFamily="{StaticResource Face}" FontSize="15" MouseLeftButtonDown="OnDrag">
+  <Border x:Name="Frame" BorderThickness="1" BorderBrush="Transparent">
+    <Border.Background><SolidColorBrush x:Name="Backdrop" Color="#13232B"/></Border.Background>
     <StackPanel>
       <StackPanel Orientation="Horizontal">
-        <TextBlock x:Name="Text" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
-        <Button x:Name="Done" Content="Bitti" Margin="12,0,0,0" Padding="10,2" Visibility="Collapsed" Click="OnDone"/>
+        <StackPanel x:Name="FpsBlock" Margin="4,0,14,0" VerticalAlignment="Center" Visibility="Collapsed">
+          <TextBlock x:Name="FpsText" FontSize="32" LineHeight="32" LineStackingStrategy="BlockLineHeight" TextAlignment="Center" MinWidth="54" Foreground="{StaticResource Ink}"/>
+          <TextBlock Text="FPS" FontSize="12" TextAlignment="Center" Foreground="{StaticResource Muted}"/>
+        </StackPanel>
+        <StackPanel x:Name="Dials" Orientation="Horizontal"/>
+        <TextBlock x:Name="Text" VerticalAlignment="Center" Foreground="{StaticResource Ink}"/>
+        <Button x:Name="Done" Content="Bitti" Margin="12,0,0,0" Padding="10,2" VerticalAlignment="Center" Visibility="Collapsed" Click="OnDone"/>
       </StackPanel>
       <TextBlock x:Name="Line" FontSize="12" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
     </StackPanel>

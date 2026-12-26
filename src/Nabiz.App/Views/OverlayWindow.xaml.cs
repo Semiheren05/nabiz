@@ -14,7 +14,9 @@ namespace Nabiz.App.Views;
 public partial class OverlayWindow : Window
 {
     readonly SettingsService settings;
+    readonly Dictionary<string, Dial> dials = [];
     nint handle;
+    bool? rings;
 
     internal OverlayWindow(SettingsService settings)
     {
@@ -22,6 +24,8 @@ public partial class OverlayWindow : Window
         InitializeComponent();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         ContentRendered += (_, _) => Place();
+        // FPS görününce ya da biçim değişince boyut değişir; kenardan taşmasın.
+        SizeChanged += (_, _) => Dispatcher.BeginInvoke(Place);
     }
 
     public bool IsMoving { get; private set; }
@@ -48,8 +52,10 @@ public partial class OverlayWindow : Window
         static Box ToBox(System.Drawing.Rectangle b) => new(b.X, b.Y, b.Width, b.Height);
         var primary = Forms.Screen.PrimaryScreen ?? Forms.Screen.AllScreens[0];
         var s = settings.Current;
-        var (x, y) = OverlayPlacement.Resolve(s.OverlayX, s.OverlayY, r.Right - r.Left, r.Bottom - r.Top,
-            [.. Forms.Screen.AllScreens.Select(sc => ToBox(sc.Bounds))], ToBox(primary.Bounds));
+        Box[] screens = [.. Forms.Screen.AllScreens.Select(sc => ToBox(sc.Bounds))];
+        double w = r.Right - r.Left, h = r.Bottom - r.Top;
+        var (x, y) = OverlayPlacement.Resolve(s.OverlayX, s.OverlayY, w, h, screens, ToBox(primary.Bounds));
+        (x, y) = OverlayPlacement.KeepInside(x, y, w, h, screens);
         Native.SetWindowPos(handle, Native.TopMost, (int)x, (int)y, 0, 0, Native.SwpNoSize | Native.SwpNoActivate);
     }
 
@@ -57,19 +63,86 @@ public partial class OverlayWindow : Window
     {
         var s = settings.Current;
         Backdrop.Opacity = s.OverlayOpacity;
+        ApplyShape(s.OverlayStyle != AppSettings.Plain);
         Text.Inlines.Clear();
-        foreach (var item in s.OverlayItems)
+        if (rings == true) RenderRings(data, game, s);
+        else foreach (var item in s.OverlayItems)
         {
             var parts = Parts(item, data, game, s).ToList();
             if (parts.Count == 0) continue;
             if (Text.Inlines.Count > 0) Add("   ", Ui.Brush("Muted"));
             foreach (var (text, brush) in parts) Add(text, brush);
         }
-        if (Text.Inlines.Count == 0) Add(s.OverlayItems is not ["fps"] ? "Ölçülüyor…" : s.FpsEnabled ? "Oyun bekleniyor" : "FPS ölçümü kapalı", Ui.Brush("Muted"));
+        if (Text.Inlines.Count == 0 && FpsBlock.Visibility != Visibility.Visible && dials.Count == 0) Add(s.OverlayItems is not ["fps"] ? "Ölçülüyor…" : s.FpsEnabled ? "Oyun bekleniyor" : "FPS ölçümü kapalı", Ui.Brush("Muted"));
         Line.Text = s.BottleneckLine ? game?.Bottleneck ?? "" : "";
         Line.Visibility = Line.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         // Bazı oyunlar öne geçer; göstergeyi yeniden en üste al.
         if (handle != 0) Native.SetWindowPos(handle, Native.TopMost, 0, 0, 0, 0, Native.SwpNoSize | Native.SwpNoMove | Native.SwpNoActivate);
+    }
+
+    void ApplyShape(bool useRings)
+    {
+        if (rings == useRings) return;
+        rings = useRings;
+        Frame.CornerRadius = new(useRings ? 34 : 6);
+        Frame.Padding = useRings ? new(18, 7, 18, 7) : new(10, 5, 10, 5);
+        Line.TextAlignment = useRings ? TextAlignment.Center : TextAlignment.Left;
+        FpsBlock.Visibility = Visibility.Collapsed;
+        Dials.Children.Clear();
+        dials.Clear();
+    }
+
+    void RenderRings(Snapshot d, GameSnapshot? game, AppSettings s)
+    {
+        var fps = s.OverlayItems.Contains("fps") ? game?.Fps : null;
+        FpsBlock.Visibility = fps is null ? Visibility.Collapsed : Visibility.Visible;
+        if (fps is { } f) FpsText.Text = $"{f:0}";
+
+        var h = d.Hardware;
+        var wanted = s.OverlayItems.Where(i => i switch
+        {
+            "ping" => d.Ping is not null,
+            "gpu" => h?.GpuTemp is not null || h?.GpuLoad is not null,
+            "cpu" => h?.CpuTemp is not null || h?.CpuLoad is not null,
+            "ram" => h is { RamUsedGb: not null, RamTotalGb: not null },
+            _ => false,
+        }).ToList();
+        if (!wanted.SequenceEqual(dials.Keys))
+        {
+            Dials.Children.Clear();
+            dials.Clear();
+            foreach (var name in wanted)
+            {
+                var dial = new Dial { Kind = DialKind.Compact, Animated = false, Width = 54, Height = 54, Margin = new(5, 0, 5, 0) };
+                dials[name] = dial;
+                Dials.Children.Add(dial);
+            }
+        }
+        foreach (var (name, dial) in dials) Fill(name, dial, d, s);
+        if (s.OverlayItems.Contains("net"))
+            foreach (var (text, brush) in Parts("net", d, game, s)) { if (dials.Count > 0) Add("   ", brush); Add(text, brush); }
+    }
+
+    static void Fill(string name, Dial dial, Snapshot d, AppSettings s)
+    {
+        void Chip(double? temp, double? load, string own, string label, Threshold limit)
+        {
+            if (temp is { } t) dial.Set(Gauge.Fraction(t, 100), Ui.OwnBrush(own, t, limit), $"{t:0}°", "", label, Ui.Brush(own));
+            else dial.Set(Gauge.Fraction(load, 100), Ui.Brush(own), $"%{load:0}", "", label);
+        }
+        var h = d.Hardware;
+        switch (name)
+        {
+            case "ping" when d.InternetMs is { } ms:
+                dial.Set(Gauge.Ping(ms, s.Ping), Ui.OwnBrush("Net", ms, s.Ping), ms < 1 ? "<1" : $"{ms:0}", "", "ms", Ui.Brush("Net"));
+                break;
+            case "ping":
+                dial.Set(1, Ui.Brush("Bad"), "yok", "", "ağ", Ui.Brush("Bad"));
+                break;
+            case "gpu": Chip(h!.GpuTemp, h.GpuLoad, "Gpu", "GPU", s.GpuTemp); break;
+            case "cpu": Chip(h!.CpuTemp, h.CpuLoad, "Cpu", "CPU", s.CpuTemp); break;
+            case "ram": dial.Set(Gauge.Fraction(h!.RamUsedGb, h.RamTotalGb), Ui.Brush("Ink"), $"{h.RamUsedGb:0}", "", "GB", Ui.Brush("Muted")); break;
+        }
     }
 
     void Add(string text, Brush brush) => Text.Inlines.Add(new Run(text) { Foreground = brush });
