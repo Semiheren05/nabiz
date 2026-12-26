@@ -9,7 +9,17 @@
 - Gösterge oyunda görünmüyorsa oyunu çerçevesiz pencere moduna al.
 - İşlemci sıcaklığı için [PawnIO](https://pawnio.eu) sürücüsü ve yönetici izni gerekir. Bazı oyunların hile korumaları bu tür sürücülerden rahatsız olabilir.
 
-Program internete yalnızca ping için (modem, 1.1.1.1, 8.8.8.8) ve sen hız testini başlatınca (Cloudflare) bağlanır. Ayarlar ve hata günlüğü `%APPDATA%\Nabiz` klasöründedir.
+## Oyunlar
+
+**Ayarlar → Oyun** bölümünden **FPS ölçümünü aç** dersen Nabız oyunda FPS'i gösterir, takılmaların olası nedenini bulur ve oyun bitince **Oyunlar** sekmesine rapor yazar.
+
+- Ekranı kaplayan oyunlar kendiliğinden tanınır. Yanlış tanırsa **Bu bir oyun** ya da **Bu oyun değil** düğmesini kullan.
+- FPS 1-2 saniye geriden gelir. 2 dakikadan kısa oyunların raporu tutulmaz.
+- Nedenler olasılıktır; emin olunamıyorsa "Neden belli değil" yazar.
+- Hesabın bir kez Windows'un "Performans Günlüğü Kullanıcıları" grubuna eklenir ve oturumu kapatıp açman gerekir. Bundan sonra hesabınla çalışan her program bu kayıtları okuyabilir. İzni aynı yerden geri alabilirsin.
+- Ölçümü Intel'in [PresentMon](https://github.com/GameTechDev/PresentMon) aracı yapar (MIT lisansı, `tools` klasöründe). Oyunun içine girmez, ama her hile korumasının bunu kabul edeceği garanti değildir.
+
+Program internete yalnızca ping için (modem, 1.1.1.1, 8.8.8.8) ve sen hız testini başlatınca (Cloudflare) bağlanır. Ayarlar, oyun raporları ve hata günlüğü `%APPDATA%\Nabiz` klasöründedir.
 
 ## Derleme
 
@@ -20,7 +30,7 @@ dotnet test --project tests/Nabiz.Core.Tests
 dotnet publish src/Nabiz.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
 ```
 
-`publish\Nabiz.App.exe` kurulmadan da çalışır. `Program Files` altına kurmak için yönetici PowerShell'de:
+`publish\Nabiz.App.exe` kurulmadan da çalışır; FPS için yanındaki `tools` klasörü de gerekir. `Program Files` altına kurmak için yönetici PowerShell'de:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\kur.ps1
@@ -30,8 +40,8 @@ Kaldırmak için sonuna `-Kaldir` ekle.
 
 ## Denenmedi
 
-- AMD ve Intel ekran kartları, dizüstüler, birden çok monitör
+- AMD ve Intel ekran kartları, dizüstüler
 - PawnIO ile işlemci sıcaklığı, yönetici modu ve yönetici başlangıç görevi
 - `kur.ps1` ile kurulum ve kaldırma
-- Gerçek bir oyunun üstünde gösterge
+- Minecraft gibi OpenGL oyunlarında ve hile korumalı oyunlarda FPS
 - Wi-Fi'ı kapatıp açma, uykudan uyanma
