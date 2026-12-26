@@ -2,7 +2,7 @@ namespace Nabiz.Core;
 
 public sealed record AppSettings
 {
-    public static readonly IReadOnlyList<string> KnownOverlayItems = ["ping", "cpu", "gpu", "ram", "net"];
+    public static readonly IReadOnlyList<string> KnownOverlayItems = ["fps", "ping", "cpu", "gpu", "ram", "net"];
 
     public Threshold Ping { get; init; } = new(50, 80);
     public Threshold CpuTemp { get; init; } = new(80, 90);
@@ -18,6 +18,25 @@ public sealed record AppSettings
     public string[] OverlayItems { get; init; } = ["ping", "cpu", "gpu"];
     public double? SpeedDownMbps { get; init; }
     public double? SpeedUpMbps { get; init; }
+    public bool FpsEnabled { get; init; }
+    public bool BottleneckLine { get; init; } = true;
+    public bool GameNotifications { get; init; } = true;
+    /// <summary>Kullanıcının "oyun" ve "oyun değil" dediği programlar (uzantısız exe adı).</summary>
+    public string[] Games { get; init; } = [];
+    public string[] NotGames { get; init; } = [];
+
+    static string[] CleanNames(string[]? names)
+        => [.. (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    public AppSettings MarkGame(string exe, bool isGame)
+    {
+        string[] Without(string[] list) => [.. list.Where(n => !n.Equals(exe, StringComparison.OrdinalIgnoreCase))];
+        return this with
+        {
+            Games = isGame ? [.. Without(Games), exe] : Without(Games),
+            NotGames = isGame ? Without(NotGames) : [.. Without(NotGames), exe],
+        };
+    }
 
     /// <summary>Geçersiz alanları varsayılana çevirir; diğerlerine dokunmaz.</summary>
     public AppSettings Normalize()
@@ -34,6 +53,8 @@ public sealed record AppSettings
             OverlayItems = items.Length > 0 ? items : d.OverlayItems,
             SpeedDownMbps = SpeedDownMbps > 0 ? SpeedDownMbps : null,
             SpeedUpMbps = SpeedUpMbps > 0 ? SpeedUpMbps : null,
+            Games = CleanNames(Games),
+            NotGames = CleanNames(NotGames),
         };
     }
 }
