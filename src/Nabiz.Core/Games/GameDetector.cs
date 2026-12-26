@@ -78,7 +78,7 @@ public sealed class GameDetector
 
     static bool IsEligible(ForegroundApp app, IReadOnlyCollection<string> games, IReadOnlyCollection<string> notGames)
     {
-        if (Contains(notGames, app.ExeName)) return false;
+        if (Contains(notGames, app.ExeName) || AntiCheat.IsProtected(app.ExeName) && !Contains(games, app.ExeName)) return false;
         // Aynı adla çalışan bütün Java programları oyun sayılmasın.
         if (IsJava(app)) return app.Title.Length > 0 && (app.CoversScreen || Contains(games, app.ExeName) && IsMinecraft(app.Title));
         return Contains(games, app.ExeName) || app.CoversScreen && !Excluded.Contains(app.ExeName);

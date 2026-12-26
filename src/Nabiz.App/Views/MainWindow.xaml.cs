@@ -203,7 +203,7 @@ public partial class MainWindow : Window
     {
         var on = settings.Current.FpsEnabled;
         GameStatus.Text = !on ? "FPS ölçümü kapalı. Ayarlar sekmesindeki Oyun bölümünden açabilirsin."
-            : FpsProblem ?? (games.Measured is { } g
+            : FpsProblem ?? BlockedText(games.Blocker) ?? (games.Measured is { } g
                 ? g.Failed ? $"{g.Name} için FPS okunamadı. Ayrıntı hata günlüğünde." : $"Ölçülüyor: {g.Name}"
                 : "Oyun bekleniyor. Tam ekran oyunlar kendiliğinden tanınır.");
         var app = on ? games.LastSeen : null;
@@ -215,9 +215,17 @@ public partial class MainWindow : Window
         (MarkGame.IsEnabled, MarkNotGame.IsEnabled) = (!Listed(settings.Current.Games), !Listed(settings.Current.NotGames));
     }
 
+    static string? BlockedText(string? exe) => exe is null ? null
+        : AntiCheat.IsGuard(exe) ? $"{exe} açık olduğu için FPS ölçümü durduruldu. Kapatınca kendiliğinden devam eder."
+        : $"{exe} hile korumalı bir oyun olduğu için FPS ölçümü durduruldu. Oyun kapanınca devam eder; yine de ölçmek istersen oyunu öne getirip burada \"Bu bir oyun\"a bas.";
+
     void OnMarkGame(object sender, RoutedEventArgs e)
     {
-        if (((Button)sender).Tag is string exe) settings.Update(s => s.MarkGame(exe, sender == MarkGame));
+        if (((Button)sender).Tag is not string exe) return;
+        if (sender == MarkGame && AntiCheat.IsProtected(exe) && MessageBox.Show(this,
+            $"{exe} hile korumalı bir oyun. Nabız oyunun içine girmez, ama korumanın FPS ölçümünü kabul edeceği garanti değildir ve en kötü durumda hesabın ceza alabilir.\n\nYine de bu oyunda FPS ölçülsün mü?",
+            "Hile korumalı oyun", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        settings.Update(s => s.MarkGame(exe, sender == MarkGame));
         RenderGames();
     }
 

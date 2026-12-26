@@ -18,6 +18,7 @@
 - FPS 1-2 saniye geriden gelir. 2 dakikadan kısa oyunların raporu tutulmaz.
 - Nedenler olasılıktır; emin olunamıyorsa "Neden belli değil" yazar.
 - Hesabın bir kez Windows'un "Performans Günlüğü Kullanıcıları" grubuna eklenir ve oturumu kapatıp açman gerekir. Bundan sonra hesabınla çalışan her program bu kayıtları okuyabilir. İzni aynı yerden geri alabilirsin.
+- CS2, Valorant ve FiveM gibi bilinen hile korumalı oyunlar açıkken FPS ölçümü durur. İstersen **Bu bir oyun** ile tek tek izin verebilirsin. FACEIT ya da Riot Vanguard çalışırken izin versen de ölçüm yapılmaz. Liste her oyunu içermez.
 - Ölçümü Intel'in [PresentMon](https://github.com/GameTechDev/PresentMon) aracı yapar (MIT lisansı, `tools` klasöründe). Oyunun içine girmez, ama her hile korumasının bunu kabul edeceği garanti değildir.
 
 Program internete yalnızca ping için (modem, 1.1.1.1, 8.8.8.8) ve sen hız testini başlatınca (Cloudflare) bağlanır. Ayarlar, oyun raporları ve hata günlüğü `%APPDATA%\Nabiz` klasöründedir.

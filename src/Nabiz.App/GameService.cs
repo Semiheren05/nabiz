@@ -28,7 +28,8 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
     ProcessReader? processes;
     (string? Name, double? Cpu) topOther;
     string? measuredExe;
-    int measuredPid, tick, waited;
+    string? blocker;
+    int measuredPid, tick, waited, blockerAge;
     bool failed;
     DateTimeOffset savedAt;
     ForegroundApp? lastSeen;
@@ -40,6 +41,9 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
 
     public ReportStore Reports { get; } = new(AppPaths.Games);
     public GameSnapshot? Current { get { lock (gate) return current; } }
+    /// <summary>Hile koruması yüzünden ölçümü durduran program.</summary>
+    public string? Blocker { get { lock (gate) return blocker; } }
+
     public MeasuredGame? Measured
     {
         get { lock (gate) return session is not null && detector.State == GameState.Playing ? new(session.Game, session.Id, failed) : null; }
@@ -61,7 +65,8 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
             {
                 try
                 {
-                    if (!settings.Current.FpsEnabled) { if (ready) Leave(); ready = false; waited = 0; }
+                    if (!settings.Current.FpsEnabled) { if (ready) Leave(); ready = false; waited = blockerAge = 0; }
+                    else if (IsBlocked()) { if (Measured is not null || measuredPid != 0) Leave(); NoteForeground(foreground.Read()); }
                     else if (ready) Step();
                     // İzin ancak oturum yenilenince değişir; sık bakmaya gerek yok.
                     else if (waited++ % 30 == 0 && FpsPermission.State == FpsAccess.Ready && PresentMonRunner.Problem() is null)
@@ -77,15 +82,34 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
         Leave();
     }
 
+    /// <summary>Açık programlara iki saniyede bir bakar; ilk bakış ölçümden öncedir.</summary>
+    bool IsBlocked()
+    {
+        if (blockerAge++ % 2 == 0)
+        {
+            var names = new List<string>();
+            foreach (var p in Process.GetProcesses()) using (p) names.Add(p.ProcessName);
+            var found = AntiCheat.Blocker(names, settings.Current.Games);
+            lock (gate) blocker = found;
+        }
+        return blocker is not null;
+    }
+
+    void NoteForeground(ForegroundApp? app)
+    {
+        if (app is null || app.ProcessId == Environment.ProcessId || app.ExeName is "explorer") return;
+        lock (gate) lastSeen = app;
+    }
+
     void Step()
     {
         var (now, ms, app, s) = (DateTimeOffset.Now, NowMs, foreground.Read(), settings.Current);
         var start = 0;
         GameSession? ended = null;
         var unwanted = false;
+        NoteForeground(app);
         lock (gate)
         {
-            if (app is not null && app.ProcessId != Environment.ProcessId && app.ExeName is not "explorer") lastSeen = app;
             if (measuredPid != 0 && !IsRunning(measuredPid)) detector.Exited(measuredPid);
             else detector.Observe(now, app, s.Games, s.NotGames);
 
