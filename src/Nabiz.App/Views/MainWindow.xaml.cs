@@ -216,7 +216,7 @@ public partial class MainWindow : Window
     }
 
     static string? BlockedText(string? exe) => exe is null ? null
-        : AntiCheat.IsGuard(exe) ? $"{exe} açık olduğu için FPS ölçümü durduruldu. Kapatınca kendiliğinden devam eder."
+        : AntiCheat.IsGuard(exe) ? $"{(exe.StartsWith("faceit", StringComparison.OrdinalIgnoreCase) ? "FACEIT" : "Riot Vanguard")} açık olduğu için FPS ölçümü durduruldu. Kapatınca kendiliğinden devam eder."
         : $"{exe} hile korumalı bir oyun olduğu için FPS ölçümü durduruldu. Oyun kapanınca devam eder; yine de ölçmek istersen oyunu öne getirip burada \"Bu bir oyun\"a bas.";
 
     void OnMarkGame(object sender, RoutedEventArgs e)
