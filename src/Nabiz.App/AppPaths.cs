@@ -8,6 +8,7 @@ static class AppPaths
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nabiz");
     public static readonly string Settings = Path.Combine(Folder, "ayarlar.json");
     public static readonly string Log = Path.Combine(Folder, "gunluk.txt");
+    public static readonly string Games = Path.Combine(Folder, "oyunlar");
 }
 
 /// <summary>En fazla 1 MB'lık basit hata günlüğü. Art arda aynı hata bir kez yazılır.</summary>

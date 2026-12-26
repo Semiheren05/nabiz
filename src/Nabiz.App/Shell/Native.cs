@@ -22,4 +22,46 @@ static class Native
     [DllImport("user32.dll")] public static extern bool ChangeWindowMessageFilterEx(nint hwnd, uint message, uint action, nint info);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processId);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+
+    // ---- Öndeki pencere ----
+    public const int GwlStyle = -16;
+    public const int Caption = 0x00C00000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+
+    [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint hwnd, out int processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(nint hwnd, [Out] char[] text, int size);
+    [DllImport("user32.dll")] public static extern nint MonitorFromWindow(nint hwnd, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] public static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern nint OpenProcess(uint access, bool inherit, int processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool QueryFullProcessImageName(nint process, uint flags, [Out] char[] name, ref int size);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(nint handle);
+
+    // ---- Bizimle birlikte kapanan alt süreç ----
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JobLimits
+    {
+        public long ProcessTime, JobTime;
+        public uint Flags;
+        public nuint MinWorkingSet, MaxWorkingSet;
+        public uint ActiveProcesses;
+        public nuint Affinity;
+        public uint Priority, Scheduling;
+        public ulong Io1, Io2, Io3, Io4, Io5, Io6;
+        public nuint ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern nint CreateJobObject(nint security, string? name);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetInformationJobObject(nint job, int kind, ref JobLimits limits, int size);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AssignProcessToJobObject(nint job, nint process);
+
+    // ---- Yerel grup üyeliği ----
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)] public static extern int NetLocalGroupAddMembers(string? server, string group, int level, ref nint sid, int count);
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)] public static extern int NetLocalGroupDelMembers(string? server, string group, int level, ref nint sid, int count);
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    public static extern int NetLocalGroupGetMembers(string? server, string group, int level, out nint buffer, int preferred, out int read, out int total, nint resume);
+    [DllImport("netapi32.dll")] public static extern int NetApiBufferFree(nint buffer);
 }
