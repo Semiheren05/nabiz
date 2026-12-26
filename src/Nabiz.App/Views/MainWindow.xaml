@@ -270,7 +270,7 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="4,14,12,12">
           <!-- Koyuluk ancak bir oyun görüntüsü üstünde anlaşılır; küçük bir manzara yeter. -->
-          <Border CornerRadius="14" Height="136" Background="#6F93A8">
+          <Border CornerRadius="14" Height="170" Background="#6F93A8">
             <Grid>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
               <Border Grid.Row="1" Background="#4B6B47" CornerRadius="0,0,14,14"/>
@@ -293,20 +293,25 @@
               </WrapPanel>
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                 <TextBlock Text="Biçim" VerticalAlignment="Center"/>
                 <ComboBox x:Name="StyleBox" Grid.Column="1" HorizontalAlignment="Stretch" SelectionChanged="OnStyle" AutomationProperties.Name="Gösterge biçimi">
                   <ComboBoxItem Content="Halkalı"/><ComboBoxItem Content="Sade, tek satır"/>
                 </ComboBox>
-                <TextBlock Text="Koyuluk" Grid.Row="1" VerticalAlignment="Center"/>
-                <Slider x:Name="Opacity_" Grid.Row="1" Grid.Column="1" Margin="0,8" Minimum="0.3" Maximum="1" ValueChanged="OnOpacity" AutomationProperties.Name="Arka plan koyuluğu"/>
-                <TextBlock Text="Kısayol" Grid.Row="2" VerticalAlignment="Center"/>
-                <TextBox x:Name="HotkeyBox" Grid.Row="2" Grid.Column="1" IsReadOnly="True" PreviewKeyDown="OnHotkey"
+                <TextBlock Text="Boyut" Grid.Row="1" VerticalAlignment="Center"/>
+                <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
+                  <TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                  <Slider x:Name="ScaleSlider" Minimum="0.5" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.1" ValueChanged="OnScale" AutomationProperties.Name="Gösterge boyutu"/>
+                </DockPanel>
+                <TextBlock Text="Koyuluk" Grid.Row="2" VerticalAlignment="Center"/>
+                <Slider x:Name="Opacity_" Grid.Row="2" Grid.Column="1" Margin="0,8" Minimum="0.3" Maximum="1" ValueChanged="OnOpacity" AutomationProperties.Name="Arka plan koyuluğu"/>
+                <TextBlock Text="Kısayol" Grid.Row="3" VerticalAlignment="Center"/>
+                <TextBox x:Name="HotkeyBox" Grid.Row="3" Grid.Column="1" IsReadOnly="True" PreviewKeyDown="OnHotkey"
                          ToolTip="Göstergeyi açıp kapatır. Kutuya tıklayıp Ctrl, Alt ya da Win içeren bir kısayola bas" AutomationProperties.Name="Aç/kapat kısayolu"/>
               </Grid>
               <TextBlock x:Name="HotkeyProblem" Style="{StaticResource Problem}"/>
               <Button Content="Göstergeyi taşı" Margin="0,12,0,6" Click="OnMove"/>
-              <TextBlock Style="{StaticResource Note}" Text="Oyunda gösterge görünmüyorsa oyunu çerçevesiz pencere moduna al."/>
+              <TextBlock Style="{StaticResource Note}" Text="Taşırken fare tekerleğiyle de boyutlandırabilirsin. Oyunda gösterge görünmüyorsa oyunu çerçevesiz pencere moduna al."/>
             </StackPanel>
             <StackPanel Grid.Column="2">
               <TextBlock Text="Oyun" Style="{StaticResource Heading}"/>

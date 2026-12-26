@@ -11,13 +11,14 @@ public partial class OverlayView : UserControl
 {
     readonly Dictionary<string, Dial> dials = [];
     bool? rings;
+    double scale;
 
     public OverlayView() => InitializeComponent();
 
     internal void Render(Snapshot data, GameSnapshot? game, AppSettings s)
     {
         Backdrop.Opacity = s.OverlayOpacity;
-        ApplyShape(s.OverlayStyle != AppSettings.Plain);
+        ApplyShape(s.OverlayStyle != AppSettings.Plain, s.OverlayScale);
         Text.Inlines.Clear();
         if (rings == true) RenderRings(data, game, s);
         else foreach (var item in s.OverlayItems)
@@ -32,12 +33,15 @@ public partial class OverlayView : UserControl
         Line.Visibility = Line.Text == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    void ApplyShape(bool useRings)
+    void ApplyShape(bool useRings, double size)
     {
+        if (rings == useRings && scale == size) return;
+        scale = Scale.ScaleX = Scale.ScaleY = size;
+        Frame.CornerRadius = new((useRings ? 34 : 6) * size);
+        var (x, y) = useRings ? (18, 7) : (10, 5);
+        Frame.Padding = new(x * size, y * size, x * size, y * size);
         if (rings == useRings) return;
         rings = useRings;
-        Frame.CornerRadius = new(useRings ? 34 : 6);
-        Frame.Padding = useRings ? new(18, 7, 18, 7) : new(10, 5, 10, 5);
         Line.TextAlignment = useRings ? TextAlignment.Center : TextAlignment.Left;
         FpsBlock.Visibility = Visibility.Collapsed;
         Dials.Children.Clear();

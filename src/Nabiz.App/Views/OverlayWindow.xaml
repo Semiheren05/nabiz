@@ -1,6 +1,6 @@
 <Window x:Class="Nabiz.App.Views.OverlayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:Nabiz.App.Views" Title="Nabız göstergesi"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
-        Topmost="True" ShowActivated="False" ShowInTaskbar="False" SizeToContent="WidthAndHeight" MouseLeftButtonDown="OnDrag">
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" SizeToContent="WidthAndHeight" MouseLeftButtonDown="OnDrag" MouseWheel="OnWheel">
   <v:OverlayView x:Name="View"/>
 </Window>

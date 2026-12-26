@@ -75,6 +75,12 @@ public partial class OverlayWindow : Window
 
     void OnDrag(object sender, MouseButtonEventArgs e) { if (IsMoving) DragMove(); }
 
+    /// <summary>Taşırken tekerlek boyutu yüzde 5 değiştirir.</summary>
+    void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (IsMoving) settings.Update(s => s with { OverlayScale = Math.Round(s.OverlayScale + 0.05 * Math.Sign(e.Delta), 2) });
+    }
+
     void OnDone(object sender, RoutedEventArgs e)
     {
         if (Native.GetWindowRect(handle, out var r))

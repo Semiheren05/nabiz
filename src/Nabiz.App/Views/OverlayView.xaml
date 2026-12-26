@@ -2,17 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" FontFamily="{StaticResource Face}" FontSize="15" Focusable="False">
   <Border x:Name="Frame" BorderThickness="1" BorderBrush="Transparent">
     <Border.Background><SolidColorBrush x:Name="Backdrop" Color="#13232B"/></Border.Background>
-    <StackPanel>
-      <StackPanel Orientation="Horizontal">
-        <StackPanel x:Name="FpsBlock" Margin="4,0,14,0" VerticalAlignment="Center" Visibility="Collapsed">
-          <TextBlock x:Name="FpsText" FontSize="32" LineHeight="32" LineStackingStrategy="BlockLineHeight" TextAlignment="Center" MinWidth="54" Foreground="{StaticResource Ink}"/>
-          <TextBlock Text="FPS" FontSize="12" TextAlignment="Center" Foreground="{StaticResource Muted}"/>
+    <DockPanel>
+      <!-- Büyütülüp küçültülmez; en küçük boyutta da tıklanabilsin. -->
+      <Button x:Name="Done" DockPanel.Dock="Right" Content="Bitti" Margin="12,0,0,0" Padding="10,2" VerticalAlignment="Center" Visibility="Collapsed"/>
+      <StackPanel>
+        <StackPanel.LayoutTransform><ScaleTransform x:Name="Scale"/></StackPanel.LayoutTransform>
+        <StackPanel Orientation="Horizontal">
+          <StackPanel x:Name="FpsBlock" Margin="4,0,14,0" VerticalAlignment="Center" Visibility="Collapsed">
+            <TextBlock x:Name="FpsText" FontSize="32" LineHeight="32" LineStackingStrategy="BlockLineHeight" TextAlignment="Center" MinWidth="54" Foreground="{StaticResource Ink}"/>
+            <TextBlock Text="FPS" FontSize="12" TextAlignment="Center" Foreground="{StaticResource Muted}"/>
+          </StackPanel>
+          <StackPanel x:Name="Dials" Orientation="Horizontal"/>
+          <TextBlock x:Name="Text" VerticalAlignment="Center" Foreground="{StaticResource Ink}"/>
         </StackPanel>
-        <StackPanel x:Name="Dials" Orientation="Horizontal"/>
-        <TextBlock x:Name="Text" VerticalAlignment="Center" Foreground="{StaticResource Ink}"/>
-        <Button x:Name="Done" Content="Bitti" Margin="12,0,0,0" Padding="10,2" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <TextBlock x:Name="Line" FontSize="12" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
       </StackPanel>
-      <TextBlock x:Name="Line" FontSize="12" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
-    </StackPanel>
+    </DockPanel>
   </Border>
 </UserControl>

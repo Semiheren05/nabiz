@@ -520,6 +520,8 @@ public partial class MainWindow : Window
         OverlayOn.IsChecked = s.OverlayVisible;
         foreach (var box in Items.Children.OfType<CheckBox>()) box.IsChecked = s.OverlayItems.Contains((string)box.Tag);
         Opacity_.Value = s.OverlayOpacity;
+        ScaleSlider.Value = s.OverlayScale;
+        ScaleText.Text = $"%{s.OverlayScale * 100:0}";
         StyleBox.SelectedIndex = s.OverlayStyle == AppSettings.Plain ? 1 : 0;
         HotkeyBox.Text = s.Hotkey;
         HotkeyProblem.Text = app.HotkeyWorks ? "" : "Bu kısayolu başka bir program kullanıyor.";
@@ -614,6 +616,11 @@ public partial class MainWindow : Window
     void OnOpacity(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!loading && IsLoaded) settings.Update(s => s with { OverlayOpacity = Math.Round(e.NewValue, 2) });
+    }
+
+    void OnScale(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!loading && IsLoaded) settings.Update(s => s with { OverlayScale = Math.Round(e.NewValue, 2) });
     }
 
     void OnStyle(object sender, SelectionChangedEventArgs e)

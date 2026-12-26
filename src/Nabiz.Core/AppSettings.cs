@@ -3,6 +3,7 @@ namespace Nabiz.Core;
 public sealed record AppSettings
 {
     public const string Rings = "halkali", Plain = "sade";
+    public const double MinScale = 0.5, MaxScale = 2;
     public static readonly IReadOnlyList<string> KnownOverlayItems = ["fps", "ping", "cpu", "gpu", "ram", "net"];
 
     public Threshold Ping { get; init; } = new(50, 80);
@@ -15,6 +16,8 @@ public sealed record AppSettings
     /// <summary>"halkali" ya da "sade"</summary>
     public string OverlayStyle { get; init; } = Rings;
     public double OverlayOpacity { get; init; } = 0.85;
+    /// <summary>Göstergenin boyutu; 1 normal boyuttur.</summary>
+    public double OverlayScale { get; init; } = 1;
     public double? OverlayX { get; init; }
     public double? OverlayY { get; init; }
     public string Hotkey { get; init; } = "Ctrl+Shift+M";
@@ -58,6 +61,7 @@ public sealed record AppSettings
             GpuTemp = GpuTemp is { IsValid: true } ? GpuTemp : d.GpuTemp,
             OverlayStyle = OverlayStyle is Rings or Plain ? OverlayStyle : d.OverlayStyle,
             OverlayOpacity = OverlayOpacity is >= 0.3 and <= 1 ? OverlayOpacity : d.OverlayOpacity,
+            OverlayScale = Math.Clamp(OverlayScale, MinScale, MaxScale),
             Hotkey = Hotkey is not null && HotkeyCombo.IsValid(Hotkey) ? Hotkey : d.Hotkey,
             OverlayItems = items.Length > 0 ? items : d.OverlayItems,
             SpeedDownMbps = SpeedDownMbps > 0 ? SpeedDownMbps : null,

@@ -56,6 +56,9 @@ public class StatusTests
     {
         Assert.Equal("halkali", new AppSettings().OverlayStyle);
         Assert.Equal("halkali", JsonSerializer.Deserialize<AppSettings>("""{"OverlayStyle":"bozuk"}""")!.Normalize().OverlayStyle);
+        AppSettings Read(string json) => JsonSerializer.Deserialize<AppSettings>(json)!.Normalize();
+        Assert.Equal(1, Read("{}").OverlayScale); // eski ayar dosyası
+        Assert.Equal((0.5, 2, 1.35), (Read("""{"OverlayScale":0.1}""").OverlayScale, Read("""{"OverlayScale":9}""").OverlayScale, Read("""{"OverlayScale":1.35}""").OverlayScale));
         Assert.Equal("sade", JsonSerializer.Deserialize<AppSettings>("""{"OverlayStyle":"sade"}""")!.Normalize().OverlayStyle);
     }
 

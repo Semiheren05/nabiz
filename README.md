@@ -6,7 +6,7 @@
 
 - `Ctrl+Shift+M` küçük göstergeyi açıp kapatır. Kısayolu, göstergedeki değerleri ve uyarı sınırlarını **Ayarlar** sekmesinden değiştirebilirsin.
 - Genel sekmesinde bir göstergeye tıklayınca son 5 dakikanın grafiği açılır. Ekran kartında dış halka sıcaklık, iç halka doluluktur.
-- Oyun göstergesini **Ayarlar → Biçim** ile halkalı ya da sade, tek satır yapabilirsin.
+- Oyun göstergesini **Ayarlar → Biçim** ile halkalı ya da sade, tek satır yapabilirsin. **Boyut** ile yarısına kadar küçültüp iki katına kadar büyütebilirsin; göstergeyi taşırken fare tekerleği de aynı işi yapar.
 - Pencereyi kapatınca program saatin yanında çalışmaya devam eder. Çıkmak için simgeye sağ tıkla → **Çıkış**.
 - Gösterge oyunda görünmüyorsa oyunu çerçevesiz pencere moduna al.
 - İşlemci sıcaklığı için [PawnIO](https://pawnio.eu) sürücüsü ve yönetici izni gerekir. Bazı oyunların hile korumaları bu tür sürücülerden rahatsız olabilir.
