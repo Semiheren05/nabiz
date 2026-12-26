@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using Nabiz.Core;
+using Nabiz.Core.Games;
 
 namespace Nabiz.App.Views;
 
@@ -16,6 +17,15 @@ static class Ui
 
     public static string Ms(double v) => v < 1 ? "<1 ms" : $"{v:0} ms";
     public static string Speed(double mbps) => mbps < 10 ? $"{mbps:0.0} Mb/s" : $"{mbps:0} Mb/s";
+
+    public static string Duration(double seconds)
+    {
+        var minutes = (int)Math.Round(seconds / 60);
+        return minutes < 60 ? $"{minutes} dk" : minutes % 60 == 0 ? $"{minutes / 60} sa" : $"{minutes / 60} sa {minutes % 60} dk";
+    }
+
+    public static string FpsText(GameReport r)
+        => r.AverageFps is not { } avg ? "FPS okunamadı" : $"FPS ort. {avg:0}" + (r.LowFps is { } low ? $" · en kötü anlarda {low:0}" : "");
 
     /// <summary>Türkçe virgülü de noktayı da ondalık ayırıcı sayar.</summary>
     public static bool TryNumber(string text, out double value)

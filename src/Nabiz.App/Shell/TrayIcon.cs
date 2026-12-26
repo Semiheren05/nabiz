@@ -6,6 +6,7 @@ namespace Nabiz.App.Shell;
 sealed class TrayIcon : IDisposable
 {
     readonly Forms.NotifyIcon icon;
+    Action? onClick;
 
     public TrayIcon(Action open, Action toggleOverlay, Action exit)
     {
@@ -16,10 +17,16 @@ sealed class TrayIcon : IDisposable
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Çıkış", null, (_, _) => exit());
         icon = new() { Icon = new(stream), Text = "Nabız", ContextMenuStrip = menu, Visible = true };
+        icon.BalloonTipClicked += (_, _) => onClick?.Invoke();
         icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) open(); };
     }
 
-    public void Notify(string text) => icon.ShowBalloonTip(5000, "Nabız", text, Forms.ToolTipIcon.Warning);
+    /// <summary>onClick verilirse bildirim uyarı değil bilgi olarak gösterilir.</summary>
+    public void Notify(string text, Action? onClick = null)
+    {
+        this.onClick = onClick;
+        icon.ShowBalloonTip(5000, "Nabız", text, onClick is null ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
+    }
 
     public void Dispose()
     {

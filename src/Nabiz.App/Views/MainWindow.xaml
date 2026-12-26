@@ -91,12 +91,51 @@
       </DockPanel>
     </TabItem>
 
-    <TabItem Header="Ayarlar">
+    <TabItem Header="Oyunlar" x:Name="GamesTab">
+      <DockPanel Margin="4,12,12,12">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+          <TextBlock x:Name="GameStatus" Style="{StaticResource Note}"/>
+          <StackPanel x:Name="MarkPanel" Orientation="Horizontal" Margin="0,8,0,0">
+            <TextBlock x:Name="MarkName" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+            <Button x:Name="MarkGame" Content="Bu bir oyun" Click="OnMarkGame" Margin="0,0,8,0"/>
+            <Button x:Name="MarkNotGame" Content="Bu oyun değil" Click="OnMarkGame"/>
+          </StackPanel>
+        </StackPanel>
+        <TextBlock x:Name="NoReports" DockPanel.Dock="Top" Style="{StaticResource Note}"
+                   Text="Henüz oyun raporu yok. 2 dakikadan uzun oynadığın oyunlar burada görünür."/>
+        <Grid x:Name="ReportArea">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <ListBox x:Name="Reports" SelectionChanged="OnReportSelected" AutomationProperties.Name="Oyun raporları">
+            <ListBox.ItemTemplate><DataTemplate>
+              <StackPanel Margin="2,4">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="13"/>
+              </StackPanel>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+          <ScrollViewer x:Name="ReportView" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="16,0,0,0">
+            <StackPanel>
+              <TextBlock x:Name="ReportTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="ReportSummary" TextWrapping="Wrap" LineHeight="24" Margin="0,8,0,0"/>
+              <TextBlock x:Name="ReportCompare" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+              <TextBlock x:Name="HitchHeading" Text="Takılmalar ve olası nedenleri" Style="{StaticResource Heading}"/>
+              <ItemsControl x:Name="Hitches" Focusable="False"/>
+              <TextBlock x:Name="NetworkHeading" Text="Bağlantı sorunları" Style="{StaticResource Heading}"/>
+              <ItemsControl x:Name="NetworkEvents" Focusable="False"/>
+              <Button Content="Raporu sil" Click="OnDeleteReport" Margin="0,20,0,0"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </DockPanel>
+    </TabItem>
+
+    <TabItem Header="Ayarlar" x:Name="SettingsTab">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="4,0,12,12">
           <TextBlock Text="Küçük gösterge" Style="{StaticResource Heading}"/>
           <CheckBox x:Name="OverlayOn" Content="Göstergeyi göster" Checked="OnToggle" Unchecked="OnToggle"/>
           <WrapPanel x:Name="Items" Margin="0,4,0,4">
+            <CheckBox Tag="fps" Content="FPS" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
             <CheckBox Tag="ping" Content="Gecikme" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
             <CheckBox Tag="cpu" Content="İşlemci" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
             <CheckBox Tag="gpu" Content="Ekran kartı" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
@@ -115,6 +154,13 @@
           <TextBlock x:Name="HotkeyProblem" Style="{StaticResource Problem}"/>
           <Button Content="Göstergeyi taşı" Margin="0,6,0,8" Click="OnMove"/>
           <TextBlock Style="{StaticResource Note}" Text="Oyunda gösterge görünmüyorsa oyunu çerçevesiz pencere moduna al."/>
+
+          <TextBlock Text="Oyun" Style="{StaticResource Heading}"/>
+          <CheckBox x:Name="FpsOn" Content="FPS ölçümünü aç" Checked="OnFps" Unchecked="OnFps"/>
+          <TextBlock x:Name="FpsNote" Style="{StaticResource Note}"/>
+          <Button x:Name="RevokeFps" Content="İzni geri al" Click="OnRevokeFps" Margin="0,6,0,4"/>
+          <CheckBox x:Name="BottleneckOn" Content="Göstergede oyunu neyin sınırladığını yaz" Checked="OnToggle" Unchecked="OnToggle"/>
+          <CheckBox x:Name="GameNotifyOn" Content="Oyun bitince rapor bildirimi göster" Checked="OnToggle" Unchecked="OnToggle"/>
 
           <TextBlock Text="Uyarı sınırları" Style="{StaticResource Heading}"/>
           <Grid>

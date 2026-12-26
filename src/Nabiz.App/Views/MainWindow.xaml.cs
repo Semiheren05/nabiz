@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,6 +9,7 @@ using System.Windows.Threading;
 using Nabiz.App.Readers;
 using Nabiz.App.Shell;
 using Nabiz.Core;
+using Nabiz.Core.Games;
 
 namespace Nabiz.App.Views;
 
@@ -15,10 +17,13 @@ sealed record Card(string Title, string Value, string Detail, Brush Brush);
 sealed record Graph(string Title, IReadOnlyList<double?> Values, double Maximum);
 sealed record ProgramRow(string Name, string Cpu, string Ram, string Gpu);
 
+sealed record ReportRow(GameReport Report, string Title, string Detail);
+
 public partial class MainWindow : Window
 {
     readonly App app;
     readonly MonitorService monitor;
+    readonly GameService games;
     readonly SettingsService settings;
     readonly DispatcherTimer programTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     ProcessReader? processReader;
@@ -26,15 +31,16 @@ public partial class MainWindow : Window
     bool readingProcesses, loading;
     CancellationTokenSource? speedTest;
 
-    internal MainWindow(App app, MonitorService monitor, SettingsService settings)
+    internal MainWindow(App app, MonitorService monitor, GameService games, SettingsService settings)
     {
-        (this.app, this.monitor, this.settings) = (app, monitor, settings);
+        (this.app, this.monitor, this.games, this.settings) = (app, monitor, games, settings);
         InitializeComponent();
         programTimer.Tick += (_, _) => ReadPrograms();
         IsVisibleChanged += (_, _) => { UpdateProgramTimer(); Render(); };
         StateChanged += (_, _) => { UpdateProgramTimer(); Render(); };
         LoadSettings();
         ShowSpeed();
+        LoadReports();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -62,6 +68,7 @@ public partial class MainWindow : Window
         var d = monitor.Current;
         if (Tabs.SelectedIndex == 0) RenderGeneral(d);
         else if (Tabs.SelectedIndex == 1) RenderConnection(d);
+        else if (GamesTab.IsSelected) RenderGames();
     }
 
     void RenderGeneral(Snapshot d)
@@ -189,6 +196,110 @@ public partial class MainWindow : Window
         .Select(p => new ProgramRow(p.Name, $"%{p.CpuPercent:0.0}",
             p.RamMb >= 1024 ? $"{p.RamMb / 1024:0.0} GB" : $"{p.RamMb:0} MB", p.GpuPercent is { } g ? $"%{g:0}" : "")).ToList();
 
+    // ---- Oyunlar ----
+
+    void RenderGames()
+    {
+        var on = settings.Current.FpsEnabled;
+        GameStatus.Text = !on ? "FPS ölçümü kapalı. Ayarlar sekmesindeki Oyun bölümünden açabilirsin."
+            : FpsProblem ?? (games.Current is { } g ? $"Ölçülüyor: {g.Game}" : "Oyun bekleniyor. Tam ekran oyunlar kendiliğinden tanınır.");
+        var app = on ? games.LastSeen : null;
+        MarkPanel.Visibility = app is null ? Visibility.Collapsed : Visibility.Visible;
+        if (app is null) return;
+        MarkName.Text = $"Son program: {GameDetector.DisplayName(app)}";
+        (MarkGame.Tag, MarkNotGame.Tag) = (app.ExeName, app.ExeName);
+        bool Listed(string[] list) => list.Contains(app.ExeName, StringComparer.OrdinalIgnoreCase);
+        (MarkGame.IsEnabled, MarkNotGame.IsEnabled) = (!Listed(settings.Current.Games), !Listed(settings.Current.NotGames));
+    }
+
+    void OnMarkGame(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is string exe) settings.Update(s => s.MarkGame(exe, sender == MarkGame));
+        RenderGames();
+    }
+
+    public void LoadReports()
+    {
+        var selected = (Reports.SelectedItem as ReportRow)?.Report.Id;
+        var rows = games.Reports.LoadAll().Select(r => new ReportRow(r, r.Game,
+            $"{r.Start.LocalDateTime:d MMM HH:mm} · {Ui.Duration(r.PlayedSeconds)}" + (r.AverageFps is { } fps ? $" · {fps:0} FPS" : ""))).ToList();
+        Reports.ItemsSource = rows;
+        Reports.SelectedItem = rows.FirstOrDefault(r => r.Report.Id == selected) ?? rows.FirstOrDefault();
+        NoReports.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ReportArea.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    public void ShowReport(string id)
+    {
+        GamesTab.IsSelected = true;
+        Reports.SelectedItem = Reports.Items.OfType<ReportRow>().FirstOrDefault(r => r.Report.Id == id) ?? Reports.SelectedItem;
+    }
+
+    void OnReportSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (Reports.SelectedItem is not ReportRow { Report: var r }) return;
+        ReportTitle.Text = $"{r.Game} · {Ui.Duration(r.PlayedSeconds)}";
+        var facts = new List<string>();
+        if (r.MaxGpuTemp is { } gpu) facts.Add($"GPU en çok {gpu:0}°");
+        if (r.MaxCpuTemp is { } cpu) facts.Add($"CPU en çok {cpu:0}°");
+        facts.Add(r.HitchCount == 0 ? "takılma yok" : $"{r.HitchCount} takılma");
+        if (r.NetworkEvents.Count > 0) facts.Add($"{r.NetworkEvents.Count} bağlantı sorunu");
+        ReportSummary.Text = $"{Ui.FpsText(r)}\n{string.Join(" · ", facts)}";
+        ReportCompare.Text = r.CompareWith(Reports.Items.OfType<ReportRow>().Select(x => x.Report)) ?? "";
+
+        static List<string> Lines(IEnumerable<ReportEvent> events) => [.. events.Select(x => $"{x.Time.LocalDateTime:HH:mm:ss}   {x.Text}")];
+        var hitches = Lines(r.Hitches);
+        if (r.HitchCount > r.Hitches.Count) hitches.Add($"ve {r.HitchCount - r.Hitches.Count} takılma daha");
+        (Hitches.ItemsSource, NetworkEvents.ItemsSource) = (hitches, Lines(r.NetworkEvents));
+        HitchHeading.Visibility = hitches.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NetworkHeading.Visibility = r.NetworkEvents.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ReportView.ScrollToTop();
+    }
+
+    void OnDeleteReport(object sender, RoutedEventArgs e)
+    {
+        if (Reports.SelectedItem is not ReportRow { Report: var r }) return;
+        if (MessageBox.Show(this, $"{r.Game} oyununun {r.Start.LocalDateTime:d MMMM HH:mm} raporu kalıcı olarak silinsin mi?", "Raporu sil",
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try { games.Reports.Delete(r.Id); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Log.Error("rapor", x); }
+        LoadReports();
+    }
+
+    /// <summary>FPS açık olduğu halde ölçülemiyorsa nedeni.</summary>
+    static string? FpsProblem => PresentMonRunner.Problem() ?? FpsPermission.State switch
+    {
+        FpsAccess.NeedsSignOut => "İzin verildi. Geçerli olması için Windows oturumunu kapatıp aç.",
+        FpsAccess.None => "Windows izni yok. FPS ölçümünü kapatıp yeniden açarak izin verebilirsin.",
+        _ => null,
+    };
+
+    async void OnFps(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        if (FpsOn.IsChecked != true) { settings.Update(s => s with { FpsEnabled = false }); return; }
+
+        if (PresentMonRunner.Problem() is not null) { SetQuietly(FpsOn, false); FpsNote.Text = PresentMonRunner.Problem(); return; }
+        if (FpsPermission.State == FpsAccess.None)
+        {
+            var answer = MessageBox.Show(this,
+                "FPS, Windows'un performans kayıtlarından okunur. Bunun için hesabın \"Performans Günlüğü Kullanıcıları\" grubuna eklenir.\n\n" +
+                "• Yönetici onayı bir kez istenir.\n• Windows oturumunu kapatıp açman gerekir.\n" +
+                "• Bundan sonra senin hesabınla çalışan her program bu kayıtları başlatıp okuyabilir.\n\n" +
+                "İzni istediğin zaman buradan geri alabilirsin. Nabız oyunun içine girmez, ama her oyunun hile korumasının bunu kabul edeceği garanti değildir.\n\nDevam edilsin mi?",
+                "FPS ölçümü", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes || !await FpsPermission.RequestAsync(true)) { SetQuietly(FpsOn, false); return; }
+        }
+        settings.Update(s => s with { FpsEnabled = true, OverlayItems = s.OverlayItems.Contains("fps") ? s.OverlayItems : ["fps", .. s.OverlayItems] });
+    }
+
+    async void OnRevokeFps(object sender, RoutedEventArgs e)
+    {
+        if (!await FpsPermission.RequestAsync(false)) return;
+        settings.Update(s => s with { FpsEnabled = false });
+        MessageBox.Show(this, "İzin geri alındı. Windows oturumunu kapatıp açınca tamamen geçerli olur.", "FPS ölçümü", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     // ---- Ayarlar ----
 
     public void LoadSettings()
@@ -208,6 +319,12 @@ public partial class MainWindow : Window
             : !Elevation.IsPawnIoInstalled ? "PawnIO kurulu değil. pawnio.eu adresinden kurup programı yeniden aç."
             : !Elevation.IsAdmin ? "Program yönetici olarak açılmadığı için şu an okunamıyor." : "Açık.";
         StartupOn.IsChecked = s.StartWithWindows;
+        FpsOn.IsChecked = s.FpsEnabled;
+        FpsNote.Text = !s.FpsEnabled ? "Oyunda FPS'i gösterir, takılmaları bulur ve oyun bitince rapor hazırlar." + (FpsPermission.State == FpsAccess.None ? " Bir kez yönetici onayı gerekir." : "")
+            : FpsProblem ?? "Açık. Tam ekran oyunlarda kendiliğinden çalışır.";
+        RevokeFps.Visibility = !Elevation.IsAdmin && FpsPermission.State != FpsAccess.None ? Visibility.Visible : Visibility.Collapsed;
+        BottleneckOn.IsChecked = s.BottleneckLine;
+        GameNotifyOn.IsChecked = s.GameNotifications;
         loading = false;
     }
 
@@ -229,7 +346,8 @@ public partial class MainWindow : Window
     void OnToggle(object sender, RoutedEventArgs e)
     {
         if (loading) return;
-        settings.Update(s => s with { OverlayVisible = OverlayOn.IsChecked == true, Notifications = NotifyOn.IsChecked == true });
+        settings.Update(s => s with { OverlayVisible = OverlayOn.IsChecked == true, Notifications = NotifyOn.IsChecked == true,
+            BottleneckLine = BottleneckOn.IsChecked == true, GameNotifications = GameNotifyOn.IsChecked == true });
     }
 
     void OnItem(object sender, RoutedEventArgs e)

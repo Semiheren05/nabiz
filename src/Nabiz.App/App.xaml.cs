@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using Nabiz.App.Shell;
 using Nabiz.App.Views;
 using Nabiz.Core;
+using Nabiz.Core.Games;
 
 namespace Nabiz.App;
 
@@ -15,6 +16,7 @@ public partial class App : Application
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     SettingsService settings = null!;
     MonitorService? monitor;
+    GameService? games;
     OverlayWindow? overlay;
     MainWindow? main;
     TrayIcon? tray;
@@ -30,6 +32,7 @@ public partial class App : Application
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = new("tr-TR");
         DispatcherUnhandledException += (_, x) => { Log.Error("arayüz", x.Exception); x.Handled = true; };
 
+        if (e.Args is [FpsPermission.Argument, ..]) { Shutdown(FpsPermission.RunElevated(e.Args)); return; }
         if (e.Args.Contains("--olc")) { await MeasureAndExit(); return; }
 
         var hidden = e.Args.Contains(AutoStart.HiddenArgument);
@@ -42,6 +45,10 @@ public partial class App : Application
         monitor = new MonitorService(settings);
         monitor.AlertRaised += (m, v) => Dispatcher.BeginInvoke(() => Notify(m, v));
         monitor.Start();
+        games = new GameService(monitor, settings);
+        games.Finished += r => Dispatcher.BeginInvoke(() => NotifyReport(r));
+        games.ReportsChanged += () => Dispatcher.BeginInvoke(() => main?.LoadReports());
+        games.Start();
         tray = new TrayIcon(ShowMain, ToggleOverlay, Exit_);
         hotkey = new Hotkey();
         ApplySettings();
@@ -56,7 +63,7 @@ public partial class App : Application
 
     void Render()
     {
-        if (overlay is { IsVisible: true }) overlay.Render(monitor!.Current);
+        if (overlay is { IsVisible: true }) overlay.Render(monitor!.Current, games!.Current);
         main?.Render();
     }
 
@@ -74,7 +81,7 @@ public partial class App : Application
         if (s.OverlayVisible)
         {
             overlay ??= new OverlayWindow(settings);
-            overlay.Render(monitor!.Current);
+            overlay.Render(monitor!.Current, games!.Current);
             overlay.Show();
         }
         else overlay?.Hide();
@@ -93,10 +100,16 @@ public partial class App : Application
     void ShowMain()
     {
         if (monitor is null) return;
-        main ??= new MainWindow(this, monitor, settings);
+        main ??= new MainWindow(this, monitor, games!, settings);
         main.Show();
         if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
         main.Activate();
+    }
+
+    void NotifyReport(GameReport report)
+    {
+        if (!settings.Current.GameNotifications) return;
+        tray?.Notify($"{report.Game} raporu hazır. {Ui.FpsText(report)}", () => { ShowMain(); main?.ShowReport(report.Id); });
     }
 
     void Notify(AlertMetric metric, double value)
@@ -127,6 +140,7 @@ public partial class App : Application
         tray?.Dispose();
         overlay?.Close();
         main?.Close();
+        games?.Dispose();
         monitor?.Dispose();
         instance.Dispose();
         Shutdown();

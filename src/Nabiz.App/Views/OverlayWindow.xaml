@@ -5,9 +5,12 @@
         FontFamily="Segoe UI" FontSize="14" MouseLeftButtonDown="OnDrag">
   <Border x:Name="Frame" CornerRadius="6" Padding="10,5" BorderThickness="1" BorderBrush="Transparent">
     <Border.Background><SolidColorBrush x:Name="Backdrop" Color="#0E1216"/></Border.Background>
-    <StackPanel Orientation="Horizontal">
-      <TextBlock x:Name="Text" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
-      <Button x:Name="Done" Content="Bitti" Margin="12,0,0,0" Padding="10,2" Visibility="Collapsed" Click="OnDone"/>
+    <StackPanel>
+      <StackPanel Orientation="Horizontal">
+        <TextBlock x:Name="Text" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+        <Button x:Name="Done" Content="Bitti" Margin="12,0,0,0" Padding="10,2" Visibility="Collapsed" Click="OnDone"/>
+      </StackPanel>
+      <TextBlock x:Name="Line" FontSize="12" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
     </StackPanel>
   </Border>
 </Window>

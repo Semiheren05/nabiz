@@ -53,30 +53,35 @@ public partial class OverlayWindow : Window
         Native.SetWindowPos(handle, Native.TopMost, (int)x, (int)y, 0, 0, Native.SwpNoSize | Native.SwpNoActivate);
     }
 
-    internal void Render(Snapshot data)
+    internal void Render(Snapshot data, GameSnapshot? game)
     {
         var s = settings.Current;
         Backdrop.Opacity = s.OverlayOpacity;
         Text.Inlines.Clear();
         foreach (var item in s.OverlayItems)
         {
-            var parts = Parts(item, data, s).ToList();
+            var parts = Parts(item, data, game, s).ToList();
             if (parts.Count == 0) continue;
             if (Text.Inlines.Count > 0) Add("   ", Ui.Brush("Muted"));
             foreach (var (text, brush) in parts) Add(text, brush);
         }
-        if (Text.Inlines.Count == 0) Add("Ölçülüyor…", Ui.Brush("Muted"));
+        if (Text.Inlines.Count == 0) Add(s.OverlayItems is ["fps"] ? "Oyun bekleniyor" : "Ölçülüyor…", Ui.Brush("Muted"));
+        Line.Text = s.BottleneckLine ? game?.Bottleneck ?? "" : "";
+        Line.Visibility = Line.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         // Bazı oyunlar öne geçer; göstergeyi yeniden en üste al.
         if (handle != 0) Native.SetWindowPos(handle, Native.TopMost, 0, 0, 0, 0, Native.SwpNoSize | Native.SwpNoMove | Native.SwpNoActivate);
     }
 
     void Add(string text, Brush brush) => Text.Inlines.Add(new Run(text) { Foreground = brush });
 
-    static IEnumerable<(string, Brush)> Parts(string item, Snapshot d, AppSettings s)
+    static IEnumerable<(string, Brush)> Parts(string item, Snapshot d, GameSnapshot? game, AppSettings s)
     {
         var (ink, muted, h) = (Ui.Brush("Ink"), Ui.Brush("Muted"), d.Hardware);
         switch (item)
         {
+            case "fps" when game?.Fps is { } fps:
+                yield return ($"{fps:0} FPS", ink);
+                break;
             case "ping":
                 if (d.InternetMs is { } ms) yield return (Ui.Ms(ms), Ui.LevelBrush(ms, s.Ping));
                 else if (d.Ping is { AdapterConnected: false }) yield return ("ağ yok", Ui.Brush("Bad"));

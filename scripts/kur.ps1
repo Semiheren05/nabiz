@@ -28,7 +28,7 @@ if ($Kaldir) {
 }
 
 New-Item -ItemType Directory -Force $hedef | Out-Null
-Copy-Item (Join-Path $kaynak '*') $hedef -Exclude *.pdb -Force
+Copy-Item (Join-Path $kaynak '*') $hedef -Exclude *.pdb -Recurse -Force
 $k = (New-Object -ComObject WScript.Shell).CreateShortcut($kisayol)
 $k.TargetPath = $exe
 $k.Save()
