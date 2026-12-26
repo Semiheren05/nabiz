@@ -95,13 +95,13 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="4,0,12,12">
           <TextBlock Text="Küçük gösterge" Style="{StaticResource Heading}"/>
-          <CheckBox x:Name="OverlayOn" Content="Göstergeyi göster" Click="OnToggle"/>
+          <CheckBox x:Name="OverlayOn" Content="Göstergeyi göster" Checked="OnToggle" Unchecked="OnToggle"/>
           <WrapPanel x:Name="Items" Margin="0,4,0,4">
-            <CheckBox Tag="ping" Content="Gecikme" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
-            <CheckBox Tag="cpu" Content="İşlemci" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
-            <CheckBox Tag="gpu" Content="Ekran kartı" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
-            <CheckBox Tag="ram" Content="RAM" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
-            <CheckBox Tag="net" Content="Trafik" Click="OnItem" MinWidth="0"/>
+            <CheckBox Tag="ping" Content="Gecikme" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="cpu" Content="İşlemci" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="gpu" Content="Ekran kartı" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="ram" Content="RAM" Checked="OnItem" Unchecked="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="net" Content="Trafik" Checked="OnItem" Unchecked="OnItem" MinWidth="0"/>
           </WrapPanel>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -133,14 +133,14 @@
             <TextBox x:Name="GpuR" Grid.Row="3" Grid.Column="2" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="Ekran kartı kırmızı sınır"/>
           </Grid>
           <TextBlock x:Name="LimitProblem" Style="{StaticResource Problem}"/>
-          <CheckBox x:Name="NotifyOn" Content="Değer 10 saniye kırmızıda kalırsa bildir" Click="OnToggle" Margin="0,6,0,0"/>
+          <CheckBox x:Name="NotifyOn" Content="Değer 10 saniye kırmızıda kalırsa bildir" Checked="OnToggle" Unchecked="OnToggle" Margin="0,6,0,0"/>
 
           <TextBlock Text="İşlemci sıcaklığı" Style="{StaticResource Heading}"/>
-          <CheckBox x:Name="CpuTempOn" Content="İşlemci sıcaklığını aç" Click="OnCpuTemp"/>
+          <CheckBox x:Name="CpuTempOn" Content="İşlemci sıcaklığını aç" Checked="OnCpuTemp" Unchecked="OnCpuTemp"/>
           <TextBlock x:Name="CpuTempNote" Style="{StaticResource Note}"/>
 
           <TextBlock Text="Başlangıç" Style="{StaticResource Heading}"/>
-          <CheckBox x:Name="StartupOn" Content="Windows'la birlikte aç" Click="OnStartup"/>
+          <CheckBox x:Name="StartupOn" Content="Windows'la birlikte aç" Checked="OnStartup" Unchecked="OnStartup"/>
           <TextBlock x:Name="StartupProblem" Style="{StaticResource Problem}"/>
         </StackPanel>
       </ScrollViewer>

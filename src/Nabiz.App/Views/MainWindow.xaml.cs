@@ -216,15 +216,25 @@ public partial class MainWindow : Window
         (GpuY.Text, GpuR.Text) = ($"{s.GpuTemp.Yellow}", $"{s.GpuTemp.Red}");
     }
 
-    void OnToggle(object sender, RoutedEventArgs e) => settings.Update(s => s with
+    /// <summary>Kutuyu, kullanıcı değiştirmiş gibi kaydetmeden ayarlar.</summary>
+    void SetQuietly(CheckBox box, bool value)
     {
-        OverlayVisible = OverlayOn.IsChecked == true, Notifications = NotifyOn.IsChecked == true,
-    });
+        loading = true;
+        box.IsChecked = value;
+        loading = false;
+    }
+
+    void OnToggle(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        settings.Update(s => s with { OverlayVisible = OverlayOn.IsChecked == true, Notifications = NotifyOn.IsChecked == true });
+    }
 
     void OnItem(object sender, RoutedEventArgs e)
     {
+        if (loading) return;
         var selected = Items.Children.OfType<CheckBox>().Where(b => b.IsChecked == true).Select(b => (string)b.Tag).ToArray();
-        if (selected.Length == 0) { ((CheckBox)sender).IsChecked = true; return; } // en az bir değer kalmalı
+        if (selected.Length == 0) { SetQuietly((CheckBox)sender, true); return; } // en az bir değer kalmalı
         settings.Update(s => s with { OverlayItems = selected });
     }
 
@@ -260,6 +270,7 @@ public partial class MainWindow : Window
 
     void OnCpuTemp(object sender, RoutedEventArgs e)
     {
+        if (loading) return;
         if (CpuTempOn.IsChecked != true)
         {
             settings.Update(s => s with { CpuTempEnabled = false });
@@ -274,17 +285,17 @@ public partial class MainWindow : Window
             "2. Yönetici izni. Program şimdi yönetici olarak yeniden açılır ve bundan sonra her açılışta izin ister.\n\n" +
             "Bazı oyunların hile korumaları bu tür sürücülerden rahatsız olabilir.\n\nDevam edilsin mi?",
             "İşlemci sıcaklığı", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes || !app.EnableCpuTemp()) CpuTempOn.IsChecked = false;
+        if (answer != MessageBoxResult.Yes || !app.EnableCpuTemp()) SetQuietly(CpuTempOn, false);
         else if (!app.IsExiting) { ApplyStartup(settings.Current.StartWithWindows); LoadSettings(); }
     }
 
-    void OnStartup(object sender, RoutedEventArgs e) => ApplyStartup(StartupOn.IsChecked == true);
+    void OnStartup(object sender, RoutedEventArgs e) { if (!loading) ApplyStartup(StartupOn.IsChecked == true); }
 
     void ApplyStartup(bool enabled)
     {
         var problem = AutoStart.Apply(enabled, settings.Current.CpuTempEnabled && Elevation.IsAdmin);
         StartupProblem.Text = problem ?? "";
         if (problem is null) settings.Update(s => s with { StartWithWindows = enabled });
-        else StartupOn.IsChecked = settings.Current.StartWithWindows;
+        else SetQuietly(StartupOn, settings.Current.StartWithWindows);
     }
 }
