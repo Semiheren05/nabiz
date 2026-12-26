@@ -1,26 +1,141 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Threading;
+using Nabiz.App.Shell;
+using Nabiz.App.Views;
+using Nabiz.Core;
 
 namespace Nabiz.App;
 
 public partial class App : Application
 {
+    readonly SingleInstance instance = new();
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    SettingsService settings = null!;
+    MonitorService? monitor;
+    OverlayWindow? overlay;
+    MainWindow? main;
+    TrayIcon? tray;
+    Hotkey? hotkey;
+    string? registeredHotkey;
+
+    public bool IsExiting { get; private set; }
+    public bool HotkeyWorks { get; private set; }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args.Contains("--olc")) await MeasureAndExit();
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = new("tr-TR");
+        DispatcherUnhandledException += (_, x) => { Log.Error("arayüz", x.Exception); x.Handled = true; };
+
+        if (e.Args.Contains("--olc")) { await MeasureAndExit(); return; }
+
+        var hidden = e.Args.Contains(AutoStart.HiddenArgument);
+        var wait = e.Args.Contains(Elevation.WaitArgument) ? TimeSpan.FromSeconds(10) : TimeSpan.Zero;
+        if (!instance.TryAcquire(wait, ShowMain)) { Shutdown(); return; }
+
+        settings = new SettingsService();
+        if (settings.Current.CpuTempEnabled && !Elevation.IsAdmin && !hidden && Elevation.RestartAsAdmin()) { Exit_(); return; }
+
+        monitor = new MonitorService(settings);
+        monitor.AlertRaised += (m, v) => Dispatcher.BeginInvoke(() => Notify(m, v));
+        monitor.Start();
+        tray = new TrayIcon(ShowMain, ToggleOverlay, Exit_);
+        hotkey = new Hotkey();
+        ApplySettings();
+        settings.Changed += () => Dispatcher.BeginInvoke(ApplySettings);
+        timer.Tick += (_, _) => Render();
+        timer.Start();
+        if (!hidden) ShowMain();
+    }
+
+    void Render()
+    {
+        if (overlay is { IsVisible: true }) overlay.Render(monitor!.Current);
+        main?.Render();
+    }
+
+    void ApplySettings()
+    {
+        if (IsExiting) return;
+        var s = settings.Current;
+        if (s.Hotkey != registeredHotkey)
+        {
+            HotkeyWorks = hotkey!.TryRegister(s.Hotkey, ToggleOverlay);
+            registeredHotkey = s.Hotkey;
+        }
+        if (s.OverlayVisible)
+        {
+            overlay ??= new OverlayWindow(settings);
+            overlay.Render(monitor!.Current);
+            overlay.Show();
+        }
+        else overlay?.Hide();
+        main?.LoadSettings();
+    }
+
+    void ToggleOverlay() => settings.Update(s => s with { OverlayVisible = !s.OverlayVisible });
+
+    public void MoveOverlay()
+    {
+        if (!settings.Current.OverlayVisible) settings.Update(s => s with { OverlayVisible = true });
+        ApplySettings();
+        overlay!.BeginMove();
+    }
+
+    void ShowMain()
+    {
+        if (monitor is null) return;
+        main ??= new MainWindow(this, monitor, settings);
+        main.Show();
+        if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
+        main.Activate();
+    }
+
+    void Notify(AlertMetric metric, double value)
+    {
+        if (!settings.Current.Notifications) return;
+        tray?.Notify(metric switch
+        {
+            AlertMetric.Ping => $"Gecikme {value:0} ms, sınırın üstünde",
+            AlertMetric.CpuTemp => $"İşlemci {value:0}°, sınırın üstünde",
+            _ => $"Ekran kartı {value:0}°, sınırın üstünde",
+        });
+    }
+
+    /// <summary>İzin verilirse ayarı kaydeder; gerekirse yönetici olarak yeniden açılır.</summary>
+    public bool EnableCpuTemp()
+    {
+        if (!Elevation.IsAdmin && !Elevation.RestartAsAdmin()) return false;
+        settings.Update(s => s with { CpuTempEnabled = true });
+        if (!Elevation.IsAdmin) Exit_();
+        return true;
+    }
+
+    void Exit_()
+    {
+        IsExiting = true;
+        timer.Stop();
+        hotkey?.Dispose();
+        tray?.Dispose();
+        overlay?.Close();
+        main?.Close();
+        monitor?.Dispose();
+        instance.Dispose();
+        Shutdown();
     }
 
     /// <summary>Okuyucuları denemek için: 25 sn ölçer, sonucu geçici klasöre yazar.</summary>
     async Task MeasureAndExit()
     {
-        using (var monitor = new MonitorService(new SettingsService()))
+        using (var m = new MonitorService(new SettingsService()))
         {
-            monitor.Start();
+            m.Start();
             await Task.Delay(TimeSpan.FromSeconds(25));
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "nabiz-olcum.json"),
-                JsonSerializer.Serialize(monitor.Current, new JsonSerializerOptions { WriteIndented = true }));
+                JsonSerializer.Serialize(m.Current, new JsonSerializerOptions { WriteIndented = true }));
         }
         Shutdown();
     }

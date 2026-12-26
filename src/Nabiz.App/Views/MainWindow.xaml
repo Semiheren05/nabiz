@@ -1,0 +1,149 @@
+<Window x:Class="Nabiz.App.Views.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:Nabiz.App.Views"
+        Title="Nabız" Icon="/nabiz.ico" Width="780" Height="640" MinWidth="620" MinHeight="480"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Back}" Foreground="{StaticResource Ink}"
+        FontFamily="Segoe UI" FontSize="14">
+  <Window.Resources>
+    <Style x:Key="Heading" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Margin" Value="0,20,0,8"/>
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style x:Key="Problem" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="0,4,0,0"/>
+      <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+    </Style>
+    <Style x:Key="Cell" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="Width" Value="80"/><Setter Property="Margin" Value="0,3,12,3"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
+  </Window.Resources>
+  <TabControl x:Name="Tabs" Margin="12" SelectionChanged="OnTabChanged">
+
+    <TabItem Header="Genel">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="4,12,12,12">
+          <ItemsControl x:Name="Cards" Focusable="False">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate>
+              <Border Background="{StaticResource Panel}" CornerRadius="8" Padding="14,10" Margin="0,0,8,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding Title}" Foreground="{StaticResource Muted}" FontSize="13"/>
+                  <TextBlock Text="{Binding Value}" Foreground="{Binding Brush}" FontSize="22" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="Son 5 dakika" Style="{StaticResource Heading}"/>
+          <ItemsControl x:Name="Graphs" Focusable="False">
+            <ItemsControl.ItemTemplate><DataTemplate>
+              <Grid Height="46" Margin="0,0,8,6">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Title}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                <v:Sparkline Grid.Column="1" Values="{Binding Values}" Maximum="{Binding Maximum}" Stroke="{StaticResource Good}"/>
+              </Grid>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <TabItem Header="Bağlantı">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="4,12,12,12">
+          <TextBlock x:Name="VerdictText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock x:Name="LinkText" Style="{StaticResource Note}" Margin="0,8,0,0" LineHeight="22"/>
+          <TextBlock Text="Hız testi" Style="{StaticResource Heading}"/>
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="SpeedButton" Content="Testi başlat" Click="OnSpeedTest"/>
+            <TextBlock x:Name="SpeedText" VerticalAlignment="Center" Margin="12,0,0,0"/>
+          </StackPanel>
+          <TextBlock Text="Cloudflare sunucusuna bağlanır ve veri harcar." Style="{StaticResource Note}" Margin="0,6,0,0"/>
+          <TextBlock Text="Son lag anları" Style="{StaticResource Heading}"/>
+          <TextBlock x:Name="NoLag" Text="Program açıldığından beri lag kaydı yok." Style="{StaticResource Note}"/>
+          <ItemsControl x:Name="LagList" Focusable="False"/>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <TabItem Header="Programlar" x:Name="ProgramsTab">
+      <DockPanel Margin="4,12,12,12">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+          <TextBlock Text="Sırala:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <ComboBox x:Name="SortBox" SelectedIndex="0" Width="150" SelectionChanged="OnSortChanged">
+            <ComboBoxItem Content="İşlemci"/><ComboBoxItem Content="RAM"/><ComboBoxItem Content="Ekran kartı"/>
+          </ComboBox>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="Windows'un koruduğu bazı sistem süreçleri listede görünmez." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+        <ListView x:Name="Programs">
+          <ListView.View><GridView>
+            <GridViewColumn Header="Program" Width="280" DisplayMemberBinding="{Binding Name}"/>
+            <GridViewColumn Header="İşlemci" Width="110" DisplayMemberBinding="{Binding Cpu}"/>
+            <GridViewColumn Header="RAM" Width="120" DisplayMemberBinding="{Binding Ram}"/>
+            <GridViewColumn Header="Ekran kartı" Width="120" DisplayMemberBinding="{Binding Gpu}"/>
+          </GridView></ListView.View>
+        </ListView>
+      </DockPanel>
+    </TabItem>
+
+    <TabItem Header="Ayarlar">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="4,0,12,12">
+          <TextBlock Text="Küçük gösterge" Style="{StaticResource Heading}"/>
+          <CheckBox x:Name="OverlayOn" Content="Göstergeyi göster" Click="OnToggle"/>
+          <WrapPanel x:Name="Items" Margin="0,4,0,4">
+            <CheckBox Tag="ping" Content="Gecikme" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="cpu" Content="İşlemci" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="gpu" Content="Ekran kartı" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="ram" Content="RAM" Click="OnItem" MinWidth="0" Margin="0,0,16,0"/>
+            <CheckBox Tag="net" Content="Trafik" Click="OnItem" MinWidth="0"/>
+          </WrapPanel>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="Arka plan koyuluğu" VerticalAlignment="Center"/>
+            <Slider x:Name="Opacity_" Grid.Column="1" Minimum="0.3" Maximum="1" ValueChanged="OnOpacity" AutomationProperties.Name="Arka plan koyuluğu"/>
+            <TextBlock Text="Aç/kapat kısayolu" Grid.Row="1" VerticalAlignment="Center"/>
+            <TextBox x:Name="HotkeyBox" Grid.Row="1" Grid.Column="1" Margin="0,6" IsReadOnly="True" PreviewKeyDown="OnHotkey"
+                     ToolTip="Kutuya tıklayıp yeni kısayola bas" AutomationProperties.Name="Aç/kapat kısayolu"/>
+          </Grid>
+          <TextBlock x:Name="HotkeyProblem" Style="{StaticResource Problem}"/>
+          <Button Content="Göstergeyi taşı" Margin="0,6,0,8" Click="OnMove"/>
+          <TextBlock Style="{StaticResource Note}" Text="Oyunda gösterge görünmüyorsa oyunu çerçevesiz pencere moduna al."/>
+
+          <TextBlock Text="Uyarı sınırları" Style="{StaticResource Heading}"/>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="100"/><ColumnDefinition Width="100"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Grid.Column="1" Text="Sarı" Foreground="{StaticResource Warn}"/>
+            <TextBlock Grid.Column="2" Text="Kırmızı" Foreground="{StaticResource Bad}"/>
+            <TextBlock Grid.Row="1" Text="Gecikme (ms)" VerticalAlignment="Center"/>
+            <TextBox x:Name="PingY" Grid.Row="1" Grid.Column="1" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="Gecikme sarı sınır"/>
+            <TextBox x:Name="PingR" Grid.Row="1" Grid.Column="2" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="Gecikme kırmızı sınır"/>
+            <TextBlock Grid.Row="2" Text="İşlemci sıcaklığı (°C)" VerticalAlignment="Center"/>
+            <TextBox x:Name="CpuY" Grid.Row="2" Grid.Column="1" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="İşlemci sarı sınır"/>
+            <TextBox x:Name="CpuR" Grid.Row="2" Grid.Column="2" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="İşlemci kırmızı sınır"/>
+            <TextBlock Grid.Row="3" Text="Ekran kartı sıcaklığı (°C)" VerticalAlignment="Center"/>
+            <TextBox x:Name="GpuY" Grid.Row="3" Grid.Column="1" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="Ekran kartı sarı sınır"/>
+            <TextBox x:Name="GpuR" Grid.Row="3" Grid.Column="2" Style="{StaticResource Cell}" LostFocus="OnLimit" KeyDown="OnLimitKey" AutomationProperties.Name="Ekran kartı kırmızı sınır"/>
+          </Grid>
+          <TextBlock x:Name="LimitProblem" Style="{StaticResource Problem}"/>
+          <CheckBox x:Name="NotifyOn" Content="Değer 10 saniye kırmızıda kalırsa bildir" Click="OnToggle" Margin="0,6,0,0"/>
+
+          <TextBlock Text="İşlemci sıcaklığı" Style="{StaticResource Heading}"/>
+          <CheckBox x:Name="CpuTempOn" Content="İşlemci sıcaklığını aç" Click="OnCpuTemp"/>
+          <TextBlock x:Name="CpuTempNote" Style="{StaticResource Note}"/>
+
+          <TextBlock Text="Başlangıç" Style="{StaticResource Heading}"/>
+          <CheckBox x:Name="StartupOn" Content="Windows'la birlikte aç" Click="OnStartup"/>
+          <TextBlock x:Name="StartupProblem" Style="{StaticResource Problem}"/>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+  </TabControl>
+</Window>

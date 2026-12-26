@@ -6,6 +6,7 @@
     <SelfContained>false</SelfContained>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>nabiz.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
@@ -17,5 +18,6 @@
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <Resource Include="nabiz.ico" />
   </ItemGroup>
 </Project>

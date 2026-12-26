@@ -1,0 +1,13 @@
+<Window x:Class="Nabiz.App.Views.OverlayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nabız göstergesi"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
+        FontFamily="Segoe UI" FontSize="14" MouseLeftButtonDown="OnDrag">
+  <Border x:Name="Frame" CornerRadius="6" Padding="10,5" BorderThickness="1" BorderBrush="Transparent">
+    <Border.Background><SolidColorBrush x:Name="Backdrop" Color="#0E1216"/></Border.Background>
+    <StackPanel Orientation="Horizontal">
+      <TextBlock x:Name="Text" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+      <Button x:Name="Done" Content="Bitti" Margin="12,0,0,0" Padding="10,2" Visibility="Collapsed" Click="OnDone"/>
+    </StackPanel>
+  </Border>
+</Window>

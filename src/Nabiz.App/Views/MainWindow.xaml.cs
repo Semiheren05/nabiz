@@ -1,0 +1,290 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Nabiz.App.Readers;
+using Nabiz.App.Shell;
+using Nabiz.Core;
+
+namespace Nabiz.App.Views;
+
+sealed record Card(string Title, string Value, string Detail, Brush Brush);
+sealed record Graph(string Title, IReadOnlyList<double?> Values, double Maximum);
+sealed record ProgramRow(string Name, string Cpu, string Ram, string Gpu);
+
+public partial class MainWindow : Window
+{
+    readonly App app;
+    readonly MonitorService monitor;
+    readonly SettingsService settings;
+    readonly DispatcherTimer programTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    ProcessReader? processReader;
+    IReadOnlyList<ProcessUsage> processes = [];
+    bool readingProcesses, loading;
+    CancellationTokenSource? speedTest;
+
+    internal MainWindow(App app, MonitorService monitor, SettingsService settings)
+    {
+        (this.app, this.monitor, this.settings) = (app, monitor, settings);
+        InitializeComponent();
+        programTimer.Tick += (_, _) => ReadPrograms();
+        IsVisibleChanged += (_, _) => { UpdateProgramTimer(); Render(); };
+        StateChanged += (_, _) => { UpdateProgramTimer(); Render(); };
+        LoadSettings();
+        ShowSpeed();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var dark = 1;
+        Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, sizeof(int));
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!app.IsExiting) { e.Cancel = true; Hide(); }
+        else speedTest?.Cancel();
+        base.OnClosing(e);
+    }
+
+    bool Showing => IsVisible && WindowState != WindowState.Minimized;
+
+    // ---- Genel ve Bağlantı ----
+
+    public void Render()
+    {
+        if (!Showing) return;
+        var d = monitor.Current;
+        if (Tabs.SelectedIndex == 0) RenderGeneral(d);
+        else if (Tabs.SelectedIndex == 1) RenderConnection(d);
+    }
+
+    void RenderGeneral(Snapshot d)
+    {
+        var (s, h, ink) = (settings.Current, d.Hardware, Ui.Brush("Ink"));
+        var cards = new List<Card>();
+        if (d.InternetMs is { } ms) cards.Add(new("İnternet", Ui.Ms(ms), d.Diagnosis.Text, Ui.LevelBrush(ms, s.Ping)));
+        else if (d.Ping is not null) cards.Add(new("İnternet", "Cevap yok", d.Diagnosis.Text, Ui.Brush("Bad")));
+
+        if (h?.CpuTemp is { } ct) cards.Add(new("İşlemci", $"{ct:0}°", h.CpuLoad is { } l ? $"%{l:0} kullanımda" : "", Ui.LevelBrush(ct, s.CpuTemp)));
+        else if (h?.CpuLoad is { } load) cards.Add(new("İşlemci", $"%{load:0}", "kullanımda", ink));
+
+        if (h?.GpuTemp is { } gt) cards.Add(new("Ekran kartı", $"{gt:0}°", h.GpuLoad is { } l ? $"%{l:0} kullanımda" : "", Ui.LevelBrush(gt, s.GpuTemp)));
+        else if (h?.GpuLoad is { } load) cards.Add(new("Ekran kartı", $"%{load:0}", "kullanımda", ink));
+
+        if (h is { RamUsedGb: { } ram, RamTotalGb: { } ramTotal }) cards.Add(new("RAM", $"{ram:0.0} GB", $"toplam {ramTotal:0} GB", ink));
+        if (h?.GpuMemUsedMb is { } vram) cards.Add(new("Ekran kartı belleği", $"{vram / 1024:0.0} GB",
+            h.GpuMemTotalMb is { } total ? $"toplam {total / 1024:0} GB" : "", ink));
+        if (d is { DownMbps: { } down, UpMbps: { } up }) cards.Add(new("Trafik", $"↓ {Ui.Speed(down)}", $"↑ {Ui.Speed(up)}", ink));
+        foreach (var (name, used) in d.DiskUsedPercent) cards.Add(new($"Disk {name}", $"%{used:0}", "dolu", ink));
+        Cards.ItemsSource = cards;
+
+        var ping = monitor.HistoryOf(GraphMetric.Ping);
+        Graphs.ItemsSource = new Graph[]
+        {
+            new("Gecikme", ping, Math.Max(s.Ping.Red, ping.Max() ?? 0)),
+            new("İşlemci kullanımı", monitor.HistoryOf(GraphMetric.CpuLoad), 100),
+            new("İşlemci sıcaklığı", monitor.HistoryOf(GraphMetric.CpuTemp), 100),
+            new("Ekran kartı kullanımı", monitor.HistoryOf(GraphMetric.GpuLoad), 100),
+            new("Ekran kartı sıcaklığı", monitor.HistoryOf(GraphMetric.GpuTemp), 100),
+        }.Where(g => g.Values.Any(v => v.HasValue)).ToList();
+    }
+
+    void RenderConnection(Snapshot d)
+    {
+        VerdictText.Text = d.Diagnosis.Text;
+        VerdictText.Foreground = Ui.Brush(d.Diagnosis.Verdict switch
+        {
+            Verdict.Good => "Good", Verdict.Measuring => "Muted", _ => "Bad",
+        });
+        LinkText.Text = string.Join('\n', new[] { Describe("Modem", d.Diagnosis.Gateway), Describe("İnternet", d.Diagnosis.Internet) }.OfType<string>());
+
+        var events = monitor.LagEvents;
+        NoLag.Visibility = events.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LagList.ItemsSource = events.Select(e => $"{e.Time:HH:mm:ss}   {e.Text}").ToList();
+    }
+
+    static string? Describe(string name, LinkStats? s) => s switch
+    {
+        null => null,
+        { MedianMs: null } => $"{name}: cevap yok",
+        _ => $"{name}: {Ui.Ms(s.MedianMs.Value)}, dalgalanma {s.JitterMs ?? 0:0} ms, kayıp %{s.LossRatio * 100:0}",
+    };
+
+    // ---- Hız testi ----
+
+    async void OnSpeedTest(object sender, RoutedEventArgs e)
+    {
+        if (speedTest is not null) { speedTest.Cancel(); return; }
+
+        using var cancel = speedTest = new CancellationTokenSource();
+        SpeedButton.Content = "İptal";
+        SpeedText.Text = "Ölçülüyor…";
+        monitor.PauseDetective = true;
+        var running = true;
+        try
+        {
+            var progress = new Progress<double>(v => { if (running) SpeedText.Text = $"Ölçülüyor… {Ui.Speed(v)}"; });
+            var (down, up) = await new SpeedTest().RunAsync(progress, cancel.Token);
+            running = false;
+            if (down is null || up is null) SpeedText.Text = "Test yapılamadı";
+            else
+            {
+                settings.Update(s => s with { SpeedDownMbps = down, SpeedUpMbps = up });
+                ShowSpeed();
+            }
+        }
+        catch (OperationCanceledException) { running = false; ShowSpeed(); }
+        finally
+        {
+            monitor.PauseDetective = false;
+            speedTest = null;
+            SpeedButton.Content = "Testi başlat";
+        }
+    }
+
+    void ShowSpeed() => SpeedText.Text = settings.Current is { SpeedDownMbps: { } d, SpeedUpMbps: { } u }
+        ? $"Son sonuç: ↓ {Ui.Speed(d)}   ↑ {Ui.Speed(u)}" : "Henüz test yapılmadı";
+
+    // ---- Programlar ----
+
+    void OnTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != Tabs || !IsLoaded) return;
+        UpdateProgramTimer();
+        Render();
+    }
+
+    void UpdateProgramTimer()
+    {
+        var run = Showing && ProgramsTab.IsSelected;
+        if (run == programTimer.IsEnabled) return;
+        programTimer.IsEnabled = run;
+        processReader = run ? new() : null;
+        if (run) ReadPrograms();
+    }
+
+    async void ReadPrograms()
+    {
+        if (readingProcesses || processReader is not { } reader) return;
+        readingProcesses = true;
+        try
+        {
+            var result = await Task.Run(reader.Read);
+            if (result.Count > 0) processes = result;
+            ShowPrograms();
+        }
+        catch (Exception e) { Log.Error("programlar", e); }
+        finally { readingProcesses = false; }
+    }
+
+    void OnSortChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) ShowPrograms(); }
+
+    void ShowPrograms() => Programs.ItemsSource = ProcessGrouping.Top(processes, (SortKey)SortBox.SelectedIndex)
+        .Select(p => new ProgramRow(p.Name, $"%{p.CpuPercent:0.0}",
+            p.RamMb >= 1024 ? $"{p.RamMb / 1024:0.0} GB" : $"{p.RamMb:0} MB", p.GpuPercent is { } g ? $"%{g:0}" : "")).ToList();
+
+    // ---- Ayarlar ----
+
+    public void LoadSettings()
+    {
+        loading = true;
+        var s = settings.Current;
+        OverlayOn.IsChecked = s.OverlayVisible;
+        foreach (var box in Items.Children.OfType<CheckBox>()) box.IsChecked = s.OverlayItems.Contains((string)box.Tag);
+        Opacity_.Value = s.OverlayOpacity;
+        HotkeyBox.Text = s.Hotkey;
+        HotkeyProblem.Text = app.HotkeyWorks ? "" : "Bu kısayolu başka bir program kullanıyor.";
+        ShowLimits(s);
+        NotifyOn.IsChecked = s.Notifications;
+        CpuTempOn.IsChecked = s.CpuTempEnabled;
+        CpuTempNote.Text = !s.CpuTempEnabled ? "PawnIO sürücüsü ve yönetici izni gerekir."
+            : !Elevation.IsPawnIoInstalled ? "PawnIO kurulu değil. pawnio.eu adresinden kurup programı yeniden aç."
+            : !Elevation.IsAdmin ? "Program yönetici olarak açılmadığı için şu an okunamıyor." : "Açık.";
+        StartupOn.IsChecked = s.StartWithWindows;
+        loading = false;
+    }
+
+    void ShowLimits(AppSettings s)
+    {
+        (PingY.Text, PingR.Text) = ($"{s.Ping.Yellow}", $"{s.Ping.Red}");
+        (CpuY.Text, CpuR.Text) = ($"{s.CpuTemp.Yellow}", $"{s.CpuTemp.Red}");
+        (GpuY.Text, GpuR.Text) = ($"{s.GpuTemp.Yellow}", $"{s.GpuTemp.Red}");
+    }
+
+    void OnToggle(object sender, RoutedEventArgs e) => settings.Update(s => s with
+    {
+        OverlayVisible = OverlayOn.IsChecked == true, Notifications = NotifyOn.IsChecked == true,
+    });
+
+    void OnItem(object sender, RoutedEventArgs e)
+    {
+        var selected = Items.Children.OfType<CheckBox>().Where(b => b.IsChecked == true).Select(b => (string)b.Tag).ToArray();
+        if (selected.Length == 0) { ((CheckBox)sender).IsChecked = true; return; } // en az bir değer kalmalı
+        settings.Update(s => s with { OverlayItems = selected });
+    }
+
+    void OnOpacity(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!loading && IsLoaded) settings.Update(s => s with { OverlayOpacity = Math.Round(e.NewValue, 2) });
+    }
+
+    void OnHotkey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Tab) return;
+        e.Handled = true;
+        if (Hotkey.Describe(e) is { } combo) settings.Update(s => s with { Hotkey = combo });
+    }
+
+    void OnMove(object sender, RoutedEventArgs e) => app.MoveOverlay();
+
+    void OnLimitKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) SaveLimits(); }
+    void OnLimit(object sender, RoutedEventArgs e) => SaveLimits();
+
+    void SaveLimits()
+    {
+        if (loading) return;
+        static Threshold? Read(TextBox y, TextBox r)
+            => Ui.TryNumber(y.Text, out var a) && Ui.TryNumber(r.Text, out var b) && new Threshold(a, b) is { IsValid: true } t ? t : null;
+
+        var (ping, cpu, gpu) = (Read(PingY, PingR), Read(CpuY, CpuR), Read(GpuY, GpuR));
+        LimitProblem.Text = ping is null || cpu is null || gpu is null ? "Kırmızı sınır sarıdan büyük olmalı" : "";
+        var now = settings.Current;
+        var next = now with { Ping = ping ?? now.Ping, CpuTemp = cpu ?? now.CpuTemp, GpuTemp = gpu ?? now.GpuTemp };
+        if (next != now) settings.Update(s => s with { Ping = next.Ping, CpuTemp = next.CpuTemp, GpuTemp = next.GpuTemp });
+    }
+
+    void OnCpuTemp(object sender, RoutedEventArgs e)
+    {
+        if (CpuTempOn.IsChecked != true)
+        {
+            settings.Update(s => s with { CpuTempEnabled = false });
+            ApplyStartup(settings.Current.StartWithWindows);
+            LoadSettings();
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            "İşlemci sıcaklığını okumak için iki şey gerekir:\n\n" +
+            "1. PawnIO sürücüsü. Bunu pawnio.eu adresinden kendin kurman gerekir.\n" +
+            "2. Yönetici izni. Program şimdi yönetici olarak yeniden açılır ve bundan sonra her açılışta izin ister.\n\n" +
+            "Bazı oyunların hile korumaları bu tür sürücülerden rahatsız olabilir.\n\nDevam edilsin mi?",
+            "İşlemci sıcaklığı", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes || !app.EnableCpuTemp()) CpuTempOn.IsChecked = false;
+        else if (!app.IsExiting) { ApplyStartup(settings.Current.StartWithWindows); LoadSettings(); }
+    }
+
+    void OnStartup(object sender, RoutedEventArgs e) => ApplyStartup(StartupOn.IsChecked == true);
+
+    void ApplyStartup(bool enabled)
+    {
+        var problem = AutoStart.Apply(enabled, settings.Current.CpuTempEnabled && Elevation.IsAdmin);
+        StartupProblem.Text = problem ?? "";
+        if (problem is null) settings.Update(s => s with { StartWithWindows = enabled });
+        else StartupOn.IsChecked = settings.Current.StartWithWindows;
+    }
+}

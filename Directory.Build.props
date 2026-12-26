@@ -5,4 +5,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
+
+  <!-- WPF derleyicisi 260 karakteri aşan yolda pencereyi sessizce atlıyor; uzun yolda ara dosyalar kısa klasöre gider. -->
+  <PropertyGroup Condition="$(MSBuildThisFileDirectory.Length) &gt; 120">
+    <BaseIntermediateOutputPath>$([System.IO.Path]::GetTempPath())nabiz-obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
 </Project>
