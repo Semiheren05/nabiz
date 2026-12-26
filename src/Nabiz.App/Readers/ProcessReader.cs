@@ -1,49 +1,41 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Nabiz.Core;
+using Nabiz.Core.Games;
 
 namespace Nabiz.App.Readers;
 
-/// <summary>Süreçlerin kullanımını iki okuma arasındaki farktan hesaplar; ilk okuma boş döner.</summary>
+/// <summary>Programların kullanımını iki okuma arasındaki farktan hesaplar; ilk okuma boş döner. Hiçbir programı açmaz.</summary>
 sealed class ProcessReader
 {
     const string Category = "GPU Engine", Counter = "Utilization Percentage";
-    Dictionary<(int Pid, string Name), TimeSpan> lastCpu = [];
-    HashSet<(int Pid, string Name)> denied = [];
+    Dictionary<(int Id, long Start), long> lastCpu = [];
     Dictionary<string, CounterSample> lastGpu = [];
     long at;
 
+    /// <summary>Çalışan hile koruması. Doluyken hiçbir programın kullanımına bakılmaz.</summary>
+    public string? Guard { get; private set; }
+
     public IReadOnlyList<ProcessUsage> Read()
     {
+        var all = ProcessSnapshot.Read();
+        Guard = all.Select(p => p.Name).FirstOrDefault(AntiCheat.IsGuard);
+        if (Guard is not null)
+        {
+            (lastCpu, lastGpu, at) = ([], [], 0);
+            return [];
+        }
         var now = Stopwatch.GetTimestamp();
-        var available = Stopwatch.GetElapsedTime(at, now).TotalMilliseconds * Environment.ProcessorCount;
+        var available = (double)Stopwatch.GetElapsedTime(at, now).Ticks * Environment.ProcessorCount;
         var first = at == 0;
         at = now;
 
         var gpu = ReadGpu();
-        var cpu = new Dictionary<(int, string), TimeSpan>();
-        var stillDenied = new HashSet<(int, string)>();
         var result = new List<ProcessUsage>();
-        foreach (var p in Process.GetProcesses())
-        {
-            using (p)
-            {
-                if (p.Id == 0) continue;
-                var key = (p.Id, p.ProcessName);
-                if (denied.Contains(key)) { stillDenied.Add(key); continue; }
-                try
-                {
-                    var total = p.TotalProcessorTime;
-                    cpu[key] = total;
-                    if (lastCpu.TryGetValue(key, out var before))
-                        result.Add(new(p.ProcessName, 100 * (total - before).TotalMilliseconds / available,
-                            p.PrivateMemorySize64 / 1048576.0, gpu is null ? null : gpu.GetValueOrDefault(p.Id)));
-                }
-                catch (Win32Exception) { stillDenied.Add(key); }
-                catch (InvalidOperationException) { } // süreç bu arada kapanmış
-            }
-        }
-        (lastCpu, denied) = (cpu, stillDenied);
+        foreach (var p in all)
+            if (lastCpu.TryGetValue((p.Id, p.Start), out var before))
+                result.Add(new(p.Name, 100 * (p.CpuTicks - before) / available, p.PrivateBytes / 1048576.0, gpu is null ? null : gpu.GetValueOrDefault(p.Id)));
+        lastCpu = all.ToDictionary(p => (p.Id, p.Start), p => p.CpuTicks);
         return first ? [] : result;
     }
 

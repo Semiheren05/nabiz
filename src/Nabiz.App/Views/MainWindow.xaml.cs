@@ -316,7 +316,8 @@ public partial class MainWindow : Window
         try
         {
             var result = await Task.Run(reader.Read);
-            if (result.Count > 0) processes = result;
+            if (result.Count > 0 || reader.Guard is not null) processes = result;
+            ShowGuard(reader.Guard);
             ShowPrograms();
         }
         catch (Exception e) { Log.Error("programlar", e); }
@@ -324,6 +325,16 @@ public partial class MainWindow : Window
     }
 
     const int Slices = 5;
+
+    /// <summary>Hile koruması açıkken liste boşaltılır ve nedeni yazılır.</summary>
+    void ShowGuard(string? guard)
+    {
+        ProgramArea.Visibility = guard is null ? Visibility.Visible : Visibility.Collapsed;
+        ProgramsNote.Text = guard is null ? "Gri dilim ve noktalar diğer programlardır."
+            : $"{GuardName(guard)} açık olduğu için Nabız öteki programlara bakmıyor. Kapatınca liste geri gelir.";
+    }
+
+    static string GuardName(string exe) => exe.StartsWith("faceit", StringComparison.OrdinalIgnoreCase) ? "FACEIT" : "Riot Vanguard";
 
     void AddChooser(SortKey key, string name, string color)
     {
@@ -406,7 +417,7 @@ public partial class MainWindow : Window
     }
 
     static string? BlockedText(string? exe) => exe is null ? null
-        : AntiCheat.IsGuard(exe) ? $"{(exe.StartsWith("faceit", StringComparison.OrdinalIgnoreCase) ? "FACEIT" : "Riot Vanguard")} açık olduğu için FPS ölçümü durduruldu. Kapatınca kendiliğinden devam eder."
+        : AntiCheat.IsGuard(exe) ? $"{GuardName(exe)} açık olduğu için FPS ölçümü durduruldu. Kapatınca kendiliğinden devam eder."
         : $"{exe} hile korumalı bir oyun olduğu için FPS ölçümü durduruldu. Oyun kapanınca devam eder; yine de ölçmek istersen oyunu öne getirip burada \"Bu bir oyun\"a bas.";
 
     void OnMarkGame(object sender, RoutedEventArgs e)

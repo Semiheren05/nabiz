@@ -17,8 +17,10 @@ sealed class ForegroundReader
         if (window == 0 || Native.GetWindowThreadProcessId(window, out var pid) == 0 || pid == 0) return null;
         if (cached?.Pid != pid)
         {
-            if (PathOf(pid) is not { } path) return null;
-            cached = (pid, Path.GetFileNameWithoutExtension(path), Describe(path));
+            if (ProcessSnapshot.NameOf(pid) is not { } name) return null;
+            // Hile korumalı oyuna ve korumanın kendisine hiç erişilmez; adı pencere başlığından gelir.
+            var path = AntiCheat.IsGuard(name) || AntiCheat.IsProtected(name) ? null : PathOf(pid);
+            cached = (pid, name, path is null ? null : Describe(path));
         }
         var title = new char[256];
         var length = Native.GetWindowText(window, title, title.Length);

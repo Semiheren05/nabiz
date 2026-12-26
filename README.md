@@ -42,7 +42,8 @@ Oyunun üstünde duran küçük gösterge:
 - FPS 1-2 saniye geriden gelir. 2 dakikadan kısa oyunların raporu tutulmaz.
 - Nedenler olasılıktır; emin olunamıyorsa "Neden belli değil" yazar.
 - Hesabın bir kez Windows'un "Performans Günlüğü Kullanıcıları" grubuna eklenir ve oturumu kapatıp açman gerekir. Bundan sonra hesabınla çalışan her program bu kayıtları okuyabilir. İzni aynı yerden geri alabilirsin.
-- CS2, Valorant ve FiveM gibi bilinen hile korumalı oyunlar açıkken FPS ölçümü durur. İstersen **Bu bir oyun** ile tek tek izin verebilirsin. FACEIT ya da Riot Vanguard çalışırken izin versen de ölçüm yapılmaz. Liste her oyunu içermez.
+- CS2, Valorant ve FiveM gibi bilinen hile korumalı oyunlar açıkken FPS ölçümü durur. İstersen **Bu bir oyun** ile tek tek izin verebilirsin. Liste her oyunu içermez.
+- FACEIT ya da Riot Vanguard çalışırken Nabız öteki programlara hiç bakmaz: FPS ölçümü durur, Programlar sayfası boşalır. Yine de korumanın hiçbir izleme programına tepki vermeyeceği garanti değildir; bu tür maçlarda en güvenlisi Nabız'ı kapatmaktır.
 - Ölçümü Intel'in [PresentMon](https://github.com/GameTechDev/PresentMon) aracı yapar (MIT lisansı, `tools` klasöründe). Oyunun içine girmez, ama her hile korumasının bunu kabul edeceği garanti değildir.
 
 ## Gizlilik

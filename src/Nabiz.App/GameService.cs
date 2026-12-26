@@ -66,7 +66,7 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
                 try
                 {
                     if (!settings.Current.FpsEnabled) { if (ready) Leave(); ready = false; waited = blockerAge = 0; }
-                    else if (IsBlocked()) { if (Measured is not null || measuredPid != 0) Leave(); NoteForeground(foreground.Read()); }
+                    else if (IsBlocked()) { if (Measured is not null || measuredPid != 0) Leave(); if (Blocker is { } b && !AntiCheat.IsGuard(b)) NoteForeground(foreground.Read()); }
                     else if (ready) Step();
                     // İzin ancak oturum yenilenince değişir; sık bakmaya gerek yok.
                     else if (waited++ % 30 == 0 && FpsPermission.State == FpsAccess.Ready && PresentMonRunner.Problem() is null)
@@ -87,9 +87,7 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
     {
         if (blockerAge++ % 2 == 0)
         {
-            var names = new List<string>();
-            foreach (var p in Process.GetProcesses()) using (p) names.Add(p.ProcessName);
-            var found = AntiCheat.Blocker(names, settings.Current.Games);
+            var found = AntiCheat.Blocker(ProcessSnapshot.Read().Select(p => p.Name), settings.Current.Games);
             lock (gate) blocker = found;
         }
         return blocker is not null;
@@ -212,11 +210,7 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
         if (ended is not null) Finish(ended);
     }
 
-    static bool IsRunning(int pid)
-    {
-        try { using var p = Process.GetProcessById(pid); return true; }
-        catch (ArgumentException) { return false; }
-    }
+    static bool IsRunning(int pid) => ProcessSnapshot.NameOf(pid) is not null;
 
     public void Dispose()
     {
