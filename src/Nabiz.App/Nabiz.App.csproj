@@ -6,6 +6,10 @@
     <SelfContained>false</SelfContained>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <Product>Nabız</Product>
+    <AssemblyTitle>Nabız</AssemblyTitle>
+    <Company>Semih Eren</Company>
+    <Copyright>© 2026 Semih Eren</Copyright>
     <ApplicationIcon>nabiz.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>

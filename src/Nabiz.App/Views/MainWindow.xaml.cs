@@ -356,6 +356,11 @@ public partial class MainWindow : Window
         RevokeFps.Visibility = !Elevation.IsAdmin && FpsPermission.State != FpsAccess.None ? Visibility.Visible : Visibility.Collapsed;
         BottleneckOn.IsChecked = s.BottleneckLine;
         GameNotifyOn.IsChecked = s.GameNotifications;
+        UpdateOn.IsChecked = s.UpdateCheck;
+        var newer = UpdatePolicy.Available(UpdateService.Current, s);
+        UpdateNote.Text = newer is null ? $"Sürüm {UpdateService.Current}. Günde bir kez GitHub'dan sürüm numarasına bakılır, hiçbir şey indirilmez."
+            : $"Nabız {newer} hazır. Sende {UpdateService.Current} var.";
+        UpdateButton.Visibility = newer is null ? Visibility.Collapsed : Visibility.Visible;
         loading = false;
     }
 
@@ -378,8 +383,11 @@ public partial class MainWindow : Window
     {
         if (loading) return;
         settings.Update(s => s with { OverlayVisible = OverlayOn.IsChecked == true, Notifications = NotifyOn.IsChecked == true,
-            BottleneckLine = BottleneckOn.IsChecked == true, GameNotifications = GameNotifyOn.IsChecked == true });
+            BottleneckLine = BottleneckOn.IsChecked == true, GameNotifications = GameNotifyOn.IsChecked == true,
+            UpdateCheck = UpdateOn.IsChecked == true });
     }
+
+    void OnDownloadPage(object sender, RoutedEventArgs e) => UpdateService.OpenDownloadPage();
 
     void OnItem(object sender, RoutedEventArgs e)
     {

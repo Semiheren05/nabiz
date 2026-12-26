@@ -48,17 +48,21 @@ static class FpsPermission
         catch (ArgumentException) { return 2; }
         // S-1-12-1: iş ya da okul (Entra) hesabı
         if (!user.IsAccountSid() && !user.Value.StartsWith("S-1-12-1-", StringComparison.Ordinal)) return 2;
+        return Change(user, args[1] == "ver") ? 0 : 3;
+    }
 
+    public static bool Change(SecurityIdentifier user, bool grant)
+    {
         var bytes = new byte[user.BinaryLength];
         user.GetBinaryForm(bytes, 0);
         var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
         try
         {
             var sid = pin.AddrOfPinnedObject();
-            var result = args[1] == "ver"
+            var result = grant
                 ? Native.NetLocalGroupAddMembers(null, GroupName, 0, ref sid, 1)
                 : Native.NetLocalGroupDelMembers(null, GroupName, 0, ref sid, 1);
-            return result is 0 or AlreadyMember or NotMember ? 0 : 3;
+            return result is 0 or AlreadyMember or NotMember;
         }
         finally { pin.Free(); }
     }
@@ -66,7 +70,7 @@ static class FpsPermission
     /// <summary>Grubun adı Windows'un diline göre değişir.</summary>
     static string GroupName => ((NTAccount)Group.Translate(typeof(NTAccount))).Value.Split('\\')[^1];
 
-    static bool IsMember(SecurityIdentifier user)
+    public static bool IsMember(SecurityIdentifier user)
     {
         nint buffer = 0;
         try

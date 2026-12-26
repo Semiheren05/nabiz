@@ -17,6 +17,7 @@ public partial class App : Application
     SettingsService settings = null!;
     MonitorService? monitor;
     GameService? games;
+    UpdateService? updates;
     OverlayWindow? overlay;
     MainWindow? main;
     TrayIcon? tray;
@@ -33,11 +34,13 @@ public partial class App : Application
         DispatcherUnhandledException += (_, x) => { Log.Error("arayüz", x.Exception); x.Handled = true; };
 
         if (e.Args is [FpsPermission.Argument, ..]) { Shutdown(FpsPermission.RunElevated(e.Args)); return; }
+        if (e.Args is [Uninstall.Argument, ..]) { Shutdown(Uninstall.Run(e.Args)); return; }
+        if (e.Args is [ExitSignal.Argument]) { Shutdown(ExitSignal.Send(TimeSpan.FromSeconds(15)) ? 0 : 1); return; }
         if (e.Args.Contains("--olc")) { await MeasureAndExit(); return; }
 
         var hidden = e.Args.Contains(AutoStart.HiddenArgument);
         var wait = e.Args.Contains(Elevation.WaitArgument) ? TimeSpan.FromSeconds(10) : TimeSpan.Zero;
-        if (!instance.TryAcquire(wait, ShowMain)) { Shutdown(); return; }
+        if (!instance.TryAcquire(wait, ShowMain, Exit_)) { Shutdown(); return; }
 
         settings = new SettingsService();
         if (settings.Current.CpuTempEnabled && !Elevation.IsAdmin && !hidden && Elevation.RestartAsAdmin()) { Exit_(); return; }
@@ -49,6 +52,10 @@ public partial class App : Application
         games.Finished += r => Dispatcher.BeginInvoke(() => NotifyReport(r));
         games.ReportsChanged += () => Dispatcher.BeginInvoke(() => main?.LoadReports());
         games.Start();
+        updates = new UpdateService(settings, () => games.Measured is not null);
+        updates.Available += v => Dispatcher.BeginInvoke(() => tray?.Notify($"Nabız {v} hazır. İndirme sayfasını açmak için tıkla.", UpdateService.OpenDownloadPage));
+        updates.Start();
+        AutoStart.Repair();
         tray = new TrayIcon(ShowMain, ToggleOverlay, Exit_);
         hotkey = new Hotkey();
         ApplySettings();
@@ -134,12 +141,14 @@ public partial class App : Application
 
     void Exit_()
     {
+        if (IsExiting) return;
         IsExiting = true;
         timer.Stop();
         hotkey?.Dispose();
         tray?.Dispose();
         overlay?.Close();
         main?.Close();
+        updates?.Dispose();
         games?.Dispose();
         monitor?.Dispose();
         instance.Dispose();

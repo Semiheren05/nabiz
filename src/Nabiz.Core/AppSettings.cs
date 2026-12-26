@@ -18,6 +18,11 @@ public sealed record AppSettings
     public string[] OverlayItems { get; init; } = ["ping", "cpu", "gpu"];
     public double? SpeedDownMbps { get; init; }
     public double? SpeedUpMbps { get; init; }
+    /// <summary>Yeni sürüm denetimi: son yanıtın zamanı, bilinen son sürüm ve haber verilen sürüm.</summary>
+    public bool UpdateCheck { get; init; } = true;
+    public DateTimeOffset? LastUpdateCheck { get; init; }
+    public string? LatestVersion { get; init; }
+    public string? NotifiedVersion { get; init; }
     public bool FpsEnabled { get; init; }
     public bool BottleneckLine { get; init; } = true;
     public bool GameNotifications { get; init; } = true;

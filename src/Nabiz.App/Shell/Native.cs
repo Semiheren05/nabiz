@@ -58,6 +58,11 @@ static class Native
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetInformationJobObject(nint job, int kind, ref JobLimits limits, int size);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AssignProcessToJobObject(nint job, nint process);
 
+    // ---- Oturumun sahibi ----
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)]
+    public static extern bool WTSQuerySessionInformation(nint server, int session, int kind, out nint buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] public static extern void WTSFreeMemory(nint buffer);
+
     // ---- Yerel grup üyeliği ----
     [DllImport("netapi32.dll", CharSet = CharSet.Unicode)] public static extern int NetLocalGroupAddMembers(string? server, string group, int level, ref nint sid, int count);
     [DllImport("netapi32.dll", CharSet = CharSet.Unicode)] public static extern int NetLocalGroupDelMembers(string? server, string group, int level, ref nint sid, int count);

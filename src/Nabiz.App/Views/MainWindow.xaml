@@ -188,6 +188,11 @@
           <TextBlock Text="Başlangıç" Style="{StaticResource Heading}"/>
           <CheckBox x:Name="StartupOn" Content="Windows'la birlikte aç" Checked="OnStartup" Unchecked="OnStartup"/>
           <TextBlock x:Name="StartupProblem" Style="{StaticResource Problem}"/>
+
+          <TextBlock Text="Güncelleme" Style="{StaticResource Heading}"/>
+          <CheckBox x:Name="UpdateOn" Content="Yeni sürüm çıkınca haber ver" Checked="OnToggle" Unchecked="OnToggle"/>
+          <TextBlock x:Name="UpdateNote" Style="{StaticResource Note}"/>
+          <Button x:Name="UpdateButton" Content="İndirme sayfasını aç" Click="OnDownloadPage" Margin="0,8,0,0"/>
         </StackPanel>
       </ScrollViewer>
     </TabItem>

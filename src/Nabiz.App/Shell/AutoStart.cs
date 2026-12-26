@@ -24,7 +24,7 @@ static class AutoStart
                 // Herkesin değiştirebildiği bir dosyayı yönetici olarak otomatik açmak güvenlik açığı olur.
                 var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar;
                 if (!Path.GetFullPath(exe).StartsWith(programFiles, StringComparison.OrdinalIgnoreCase))
-                    return "Önce programı kurman gerekiyor (scripts\\kur.ps1).";
+                    return "Önce Nabız'ı kurulum programıyla kurman gerekiyor.";
                 if (!CreateTask(exe)) return "Başlangıç görevi oluşturulamadı.";
                 SetRunKey(null);
                 return null;
@@ -32,7 +32,7 @@ static class AutoStart
 
             if (TaskExists() && Schtasks("/Delete", "/F", "/TN", Name) != 0)
                 return "Eski başlangıç görevini silmek için programı yönetici olarak aç.";
-            SetRunKey(enabled ? $"\"{exe}\" {HiddenArgument}" : null);
+            SetRunKey(enabled ? Command(exe) : null);
             return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
@@ -41,6 +41,33 @@ static class AutoStart
             return "Başlangıç ayarı değiştirilemedi.";
         }
     }
+
+    /// <summary>Kurulu kopya açılınca, başlangıç kaydı eski bir yeri gösteriyorsa düzeltir.</summary>
+    public static void Repair()
+    {
+        var exe = Environment.ProcessPath!;
+        var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nabiz") + Path.DirectorySeparatorChar;
+        if (!Path.GetFullPath(exe).StartsWith(installed, StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            if (key?.GetValue(Name) is string old && old != Command(exe)) SetRunKey(Command(exe));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException) { Log.Error("başlangıç", e); }
+    }
+
+    public static void DeleteTask()
+    {
+        if (TaskExists() && Schtasks("/Delete", "/F", "/TN", Name) != 0) throw new InvalidOperationException("Başlangıç görevi silinemedi");
+    }
+
+    public static void DeleteRunKey(SecurityIdentifier user)
+    {
+        using var key = Registry.Users.OpenSubKey($@"{user.Value}\{RunKey}", writable: true);
+        key?.DeleteValue(Name, throwOnMissingValue: false);
+    }
+
+    static string Command(string exe) => $"\"{exe}\" {HiddenArgument}";
 
     static void SetRunKey(string? command)
     {
