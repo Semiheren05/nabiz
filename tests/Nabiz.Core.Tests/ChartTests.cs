@@ -49,6 +49,15 @@ public class ChartTests
 
     [Fact] public void Takilmalar_oyun_halkasinda() => Assert.Equal([0.25, 0.5], Report(T0.AddMinutes(20), 5, 10).HitchMarks());
 
+    [Fact]
+    public void Halkada_butun_takilmalar_durur_dususler_durmaz()
+    {
+        var r = Report(T0.AddMinutes(10), 5) with { HitchTimes = [T0.AddMinutes(1), T0.AddMinutes(9)] };
+        Assert.Equal([0.1, 0.9], r.HitchMarks());
+        var old = Report(T0.AddMinutes(10), 5) with { Hitches = [new(T0.AddMinutes(2), "FPS düştü: x"), new(T0.AddMinutes(5), "x")] };
+        Assert.Equal([0.5], old.HitchMarks()); // eski raporda düşüşler metinden ayrılır
+    }
+
     /// <summary>Eski raporlarda bitiş yok: oynanan süre, gerekiyorsa son olay kullanılır.</summary>
     [Fact]
     public void Bitisi_olmayan_eski_rapor()

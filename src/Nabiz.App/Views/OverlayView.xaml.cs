@@ -93,7 +93,7 @@ public partial class OverlayView : UserControl
                 dial.Set(Gauge.Ping(ms, s.Ping), Ui.OwnBrush("Net", ms, s.Ping), ms < 1 ? "<1" : $"{ms:0}", "", "ms", Ui.Brush("Net"));
                 break;
             case "ping":
-                dial.Set(1, Ui.Brush("Bad"), "yok", "", "ağ", Ui.Brush("Bad"));
+                dial.Set(1, Ui.Brush("Bad"), "yok", "", d.Ping is { AdapterConnected: false } ? "ağ" : "cevap", Ui.Brush("Bad"));
                 break;
             case "gpu": Chip(h!.GpuTemp, h.GpuLoad, "Gpu", "GPU", s.GpuTemp); break;
             case "cpu": Chip(h!.CpuTemp, h.CpuLoad, "Cpu", "CPU", s.CpuTemp); break;

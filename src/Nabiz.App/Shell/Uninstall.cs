@@ -29,7 +29,7 @@ static class Uninstall
         }
 
         SecurityIdentifier? user = null;
-        Step("kapatma", () => { if (!ExitSignal.Send(TimeSpan.FromSeconds(15))) throw new TimeoutException("Nabız kapanmadı"); });
+        Step("kapatma", () => { if (ExitSignal.Send(TimeSpan.FromSeconds(15)) != ExitSignal.Closed) throw new TimeoutException("Nabız kapanmadı"); });
         Step("ölçüm kaydı", () => Run("logman.exe", "stop", "NabizFps", "-ets"));
         Step("görev", AutoStart.DeleteTask);
         Step("kullanıcı", () => user = SessionUser() ?? throw new InvalidOperationException("Oturumdaki kullanıcı bulunamadı"));
@@ -41,9 +41,38 @@ static class Uninstall
         if (options.Contains(Data)) Step("veriler", () =>
         {
             using var folders = Registry.Users.OpenSubKey($@"{user.Value}\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders");
-            if (folders?.GetValue("AppData") is string roaming && Path.IsPathFullyQualified(roaming)) DataFolder.Delete(Path.Combine(roaming, "Nabiz"));
+            if (folders?.GetValue("AppData") is string roaming && Path.IsPathFullyQualified(roaming))
+                AsUser(user, () => DataFolder.Delete(Path.Combine(roaming, "Nabiz")));
         });
         return failed ? 1 : 0;
+    }
+
+    /// <summary>
+    /// İşi, masaüstünü açan kullanıcının kendi yetkisiyle yapar. Kullanıcı kendi klasörünü başka yere yönlendirebilir;
+    /// yönetici yetkisiyle silmek, onun silemeyeceği dosyaları sildirmenin yolu olurdu.
+    /// </summary>
+    static void AsUser(SecurityIdentifier user, Action work)
+    {
+        try { Process.EnterDebugMode(); } catch (System.ComponentModel.Win32Exception) { } // başka hesabın masaüstü için gerekir
+        try
+        {
+            Native.GetWindowThreadProcessId(Native.GetShellWindow(), out var pid);
+            var process = pid == 0 ? 0 : Native.OpenProcess(0x1000, false, pid);
+            if (process == 0) throw new InvalidOperationException("Masaüstü süreci bulunamadı");
+            try
+            {
+                const uint duplicate = 2, impersonate = 4, query = 8;
+                if (!Native.OpenProcessToken(process, duplicate | impersonate | query, out var token)) throw new System.ComponentModel.Win32Exception();
+                using (token)
+                using (var owner = new WindowsIdentity(token.DangerousGetHandle()))
+                {
+                    if (owner.User != user) throw new InvalidOperationException("Masaüstü başka bir kullanıcının");
+                    WindowsIdentity.RunImpersonated(token, work);
+                }
+            }
+            finally { Native.CloseHandle(process); }
+        }
+        finally { try { Process.LeaveDebugMode(); } catch (System.ComponentModel.Win32Exception) { } }
     }
 
     /// <summary>Yönetici onayını başka bir hesap vermiş olabilir; Windows oturumunun sahibine bakılır.</summary>

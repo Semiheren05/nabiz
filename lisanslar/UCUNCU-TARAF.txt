@@ -7,6 +7,12 @@ MPL-2.0 (metin: MPL-2.0.txt; kaynak kodları verilen adreslerdedir)
   DiskInfoToolkit 1.1.2           https://github.com/Blacktempel/DiskInfoToolkit
   RAMSPDToolkit-NDD 1.4.2         https://github.com/Blacktempel/RAMSPDToolkit
 
+LGPL-2.1 (metin: LGPL-2.1.txt; kaynak kodu verilen adrestedir)
+  PawnIO.Modules 0.2.2            https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.2
+                                  (LibreHardwareMonitorLib içinde, değiştirilmeden: AMDFamily0F, AMDFamily10,
+                                  AMDFamily17, IntelMSR, IsaBridgeEC, LpcACPIEC, LpcCrOSEC, LpcIO, RyzenSMU,
+                                  SmbusI801, SmbusNCT6793, SmbusPIIX4. Yalnızca PawnIO kuruluysa kullanılır.)
+
 Apache-2.0 (metin: HidSharp.txt)
   HidSharp 2.6.4                  https://software.seekye.com/hidsharp
 

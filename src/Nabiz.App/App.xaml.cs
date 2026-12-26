@@ -35,7 +35,7 @@ public partial class App : Application
 
         if (e.Args is [FpsPermission.Argument, ..]) { Shutdown(FpsPermission.RunElevated(e.Args)); return; }
         if (e.Args is [Uninstall.Argument, ..]) { Shutdown(Uninstall.Run(e.Args)); return; }
-        if (e.Args is [ExitSignal.Argument]) { Shutdown(ExitSignal.Send(TimeSpan.FromSeconds(15)) ? 0 : 1); return; }
+        if (e.Args is [ExitSignal.Argument]) { Shutdown(ExitSignal.Send(TimeSpan.FromSeconds(15))); return; }
         if (e.Args.Contains("--olc")) { await MeasureAndExit(); return; }
 
         var hidden = e.Args.Contains(AutoStart.HiddenArgument);

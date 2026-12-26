@@ -4,7 +4,7 @@ namespace Nabiz.Core.Games;
 public sealed class GameSession(string game, DateTimeOffset start, double startMs)
 {
     const double ReturnMs = 5000, KeepSamplesMs = 5 * 60_000;
-    const int MaxHitches = 50;
+    const int MaxHitches = 50, MaxHitchTimes = 2000;
 
     readonly FrameStats stats = new();
     readonly LiveFps live = new();
@@ -12,6 +12,7 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
     readonly BottleneckMeter bottleneck = new();
     readonly Queue<SystemSample> samples = new();
     readonly List<ReportEvent> hitches = [];
+    readonly List<DateTimeOffset> hitchTimes = [];
     // Kareler 1-2 sn geç gelir; önde olup olmadığına karenin kendi zamanında bakılır.
     readonly List<(double At, bool InFront)> focus = [(startMs, true)];
     // Öndeki pencereye saniyede bir bakılır. Kare, oyunun hâlâ önde olduğu görülene kadar bekler.
@@ -60,10 +61,11 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
         foreach (var h in stutters.TakeFinished(nowMs))
         {
             var drop = h.Kind == HitchKind.FpsDrop;
+            var at = start + TimeSpan.FromMilliseconds(h.StartMs - startMs);
             if (drop) dropCount++; else hitchCount++;
+            if (!drop && hitchTimes.Count < MaxHitchTimes) hitchTimes.Add(at);
             if (hitches.Count < MaxHitches)
-                hitches.Add(new(start + TimeSpan.FromMilliseconds(h.StartMs - startMs),
-                    (drop ? "FPS düştü: " : "") + CauseFinder.Find(h, samples, gpuTempRed)));
+                hitches.Add(new(at, (drop ? GameReport.DropPrefix : "") + CauseFinder.Find(h, samples, gpuTempRed)));
         }
     }
 
@@ -104,5 +106,5 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
     public GameReport Report(IReadOnlyList<LagEvent> lagEvents) => new(Id, game, start, stats.Seconds,
         stats.AverageFps, stats.LowFps, maxGpu, maxCpu, hitchCount, [.. hitches],
         [.. lagEvents.Where(e => e.Time >= start).OrderBy(e => e.Time).Select(e => new ReportEvent(e.Time, e.Text))], dropCount,
-        start + TimeSpan.FromMilliseconds((seenInFront ?? startMs) - startMs));
+        start + TimeSpan.FromMilliseconds((seenInFront ?? startMs) - startMs), [.. hitchTimes]);
 }

@@ -67,21 +67,41 @@ begin
     Result := -1;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+{ Kapatılamadıysa nedenini, sorun yoksa boş metin döndürür. Program bozuksa ya da başlamıyorsa engel sayılmaz. }
+function Kapat(): String;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\Nabiz.App.exe')) and (Calistir('--kapat') <> 0) then
-    Result := 'Açık olan Nabız kapatılamadı. Saatin yanındaki simgesine sağ tıklayıp Çıkış de, sonra yeniden dene.';
+  if not FileExists(ExpandConstant('{app}\Nabiz.App.exe')) then Exit;
+  case Calistir('--kapat') of
+    1: Result := 'Açık olan Nabız kapatılamadı. Saatin yanındaki simgesine sağ tıklayıp Çıkış de, sonra yeniden dene.';
+    3: Result := 'Nabız bu bilgisayarda başka bir kullanıcının oturumunda açık. O oturumdan çıkış yapılsın, sonra yeniden dene.';
+  end;
 end;
 
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := Kapat();
+end;
 function Sor(Soru: String): Boolean;
 begin
   Result := MsgBox(Soru, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  Engel: String;
 begin
   Result := True;
+  Engel := Kapat();
+  while Engel <> '' do
+  begin
+    if UninstallSilent() or (MsgBox(Engel, mbError, MB_RETRYCANCEL) <> IDRETRY) then
+    begin
+      Result := False;
+      Exit;
+    end;
+    Engel := Kapat();
+  end;
   if UninstallSilent() then Exit;
   VerileriSil := Sor('Ayarların ve oyun raporların da kalıcı olarak silinsin mi?' + #13#10#13#10 + 'Hayır dersen Nabız''ı yeniden kurduğunda kaldığın yerden devam edersin.');
   if Calistir('--kaldir sor') = 10 then

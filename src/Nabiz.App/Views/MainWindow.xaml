@@ -6,7 +6,7 @@
   <Window.Resources>
     <Style TargetType="TabItem">
       <Setter Property="FontFamily" Value="{StaticResource BodyFace}"/><Setter Property="FontSize" Value="15"/>
-      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
         <Border x:Name="Line" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Margin="0,0,22,0" Padding="2,6">
           <TextBlock x:Name="Title" Text="{TemplateBinding Header}" Foreground="{StaticResource Muted}"/>
@@ -16,6 +16,7 @@
           <Trigger Property="IsSelected" Value="True">
             <Setter TargetName="Title" Property="Foreground" Value="{StaticResource Ink}"/><Setter TargetName="Line" Property="BorderBrush" Value="{StaticResource Net}"/>
           </Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Line" Property="Background" Value="{StaticResource Track}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -106,9 +107,9 @@
           <TextBlock x:Name="HeadlineDetail" Style="{StaticResource Note}" TextAlignment="Center" Margin="0,4,0,14"/>
           <Grid MaxWidth="820">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.3*"/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Button x:Name="GpuButton" Tag="gpu" Style="{StaticResource DialButton}" Click="OnDial" Margin="0,18,12,0"><v:Dial x:Name="GpuDial"/></Button>
-            <Button x:Name="NetButton" Tag="net" Grid.Column="1" Style="{StaticResource DialButton}" Click="OnDial"><v:Dial x:Name="NetDial" Kind="Center" RedFrom="0.8"/></Button>
-            <Button x:Name="CpuButton" Tag="cpu" Grid.Column="2" Style="{StaticResource DialButton}" Click="OnDial" Margin="12,18,0,0"><v:Dial x:Name="CpuDial"/></Button>
+            <Button x:Name="GpuButton" AutomationProperties.Name="{Binding (AutomationProperties.Name), ElementName=GpuDial}" Tag="gpu" Style="{StaticResource DialButton}" Click="OnDial" Margin="0,18,12,0"><v:Dial x:Name="GpuDial"/></Button>
+            <Button x:Name="NetButton" AutomationProperties.Name="{Binding (AutomationProperties.Name), ElementName=NetDial}" Tag="net" Grid.Column="1" Style="{StaticResource DialButton}" Click="OnDial"><v:Dial x:Name="NetDial" Kind="Center" RedFrom="0.8"/></Button>
+            <Button x:Name="CpuButton" AutomationProperties.Name="{Binding (AutomationProperties.Name), ElementName=CpuDial}" Tag="cpu" Grid.Column="2" Style="{StaticResource DialButton}" Click="OnDial" Margin="12,18,0,0"><v:Dial x:Name="CpuDial"/></Button>
           </Grid>
           <TextBlock x:Name="GraphHint" Text="Son 5 dakikayı görmek için bir göstergeye tıkla" Style="{StaticResource Note}" TextAlignment="Center" Margin="0,6,0,0"/>
           <Border x:Name="GraphPanel" Background="{StaticResource Panel}" CornerRadius="10" Padding="16,12" Margin="0,10,0,0" Visibility="Collapsed">
@@ -227,12 +228,14 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="236"/><ColumnDefinition/></Grid.ColumnDefinitions>
           <ListBox x:Name="Reports" SelectionChanged="OnReportSelected" AutomationProperties.Name="Oyun raporları" Background="Transparent" BorderThickness="0" Padding="0">
             <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+              <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
               <Setter Property="Foreground" Value="{StaticResource Ink}"/>
               <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
                 <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="12,6" Margin="0,0,0,2"><ContentPresenter/></Border>
                 <ControlTemplate.Triggers>
                   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource Panel}"/></Trigger>
                   <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource Panel}"/><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Net}"/></Trigger>
+                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource Track}"/></Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate></Setter.Value></Setter>
             </Style></ListBox.ItemContainerStyle>

@@ -7,16 +7,18 @@ public sealed record ReportEvent(DateTimeOffset Time, string Text);
 public sealed record GameReport(string Id, string Game, DateTimeOffset Start, double PlayedSeconds,
     double? AverageFps, double? LowFps, double? MaxGpuTemp, double? MaxCpuTemp,
     int HitchCount, IReadOnlyList<ReportEvent> Hitches, IReadOnlyList<ReportEvent> NetworkEvents, int DropCount = 0,
-    DateTimeOffset? End = null)
+    DateTimeOffset? End = null, IReadOnlyList<DateTimeOffset>? HitchTimes = null)
 {
+    public const string DropPrefix = "FPS düştü: ";
     const int Compared = 5;
 
-    /// <summary>Takılmaların oyunun başından sonuna göre yeri (0-1).</summary>
+    /// <summary>Takılmaların oyunun başından sonuna göre yeri (0-1). FPS düşüşleri ayrı sayıldığı için burada yoktur.</summary>
     public IReadOnlyList<double> HitchMarks()
     {
         var end = End ?? Start.AddSeconds(PlayedSeconds);
-        foreach (var h in Hitches) if (h.Time > end) end = h.Time;
-        return Gauge.Marks(Hitches.Select(h => h.Time), Start, end);
+        var times = HitchTimes ?? [.. Hitches.Where(h => !h.Text.StartsWith(DropPrefix, StringComparison.Ordinal)).Select(h => h.Time)];
+        foreach (var t in times) if (t > end) end = t;
+        return Gauge.Marks(times, Start, end);
     }
 
     public static string NewId(DateTimeOffset start) => start.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
