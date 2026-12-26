@@ -27,6 +27,7 @@ sealed class Dial : FrameworkElement
     static readonly DependencyProperty InnerProperty = Register("Inner", typeof(double), 0.0);
 
     double outer, inner;
+    bool intro;
     bool hasInner;
     string text = "", caption = "", label = "";
     Brush color = Brushes.White, labelColor = Brushes.White;
@@ -56,6 +57,7 @@ sealed class Dial : FrameworkElement
     {
         if (Math.Abs(value - target) < 0.002) return;
         target = value;
+        if (intro) return; // açılış hareketi bitince yeni değere kayılır
         if (Animated && IsVisible && SystemParameters.ClientAreaAnimation)
         {
             var glide = new DoubleAnimation(value, Glide) { EasingFunction = Ease };
@@ -68,6 +70,28 @@ sealed class Dial : FrameworkElement
             BeginAnimation(property, null);
             SetValue(property, value);
         }
+    }
+
+    /// <summary>Açılışta halkalar bir kez sonuna kadar dolar, sonra gerçek değere iner.</summary>
+    public void PlayIntro()
+    {
+        if (intro || !Animated || !IsVisible || !SystemParameters.ClientAreaAnimation) return;
+        intro = true;
+        DoubleAnimation To(double value) => new(value, new Duration(TimeSpan.FromMilliseconds(750))) { EasingFunction = Ease };
+        void Play(DependencyProperty property, double value, Action? done = null)
+        {
+            var move = To(value);
+            Timeline.SetDesiredFrameRate(move, 30);
+            if (done is not null) move.Completed += (_, _) => done();
+            BeginAnimation(property, move);
+        }
+        if (hasInner) Play(InnerProperty, 1);
+        Play(OuterProperty, 1, () =>
+        {
+            intro = false;
+            Play(OuterProperty, outer);
+            Play(InnerProperty, inner);
+        });
     }
 
     protected override Size MeasureOverride(Size available)

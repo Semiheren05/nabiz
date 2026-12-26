@@ -2,7 +2,8 @@ namespace Nabiz.Core;
 
 public sealed record AppSettings
 {
-    public const string Rings = "halkali", Plain = "sade";
+    public const string Rings = "halkali", Single = "tek", Card = "kart", Plain = "sade";
+    public static readonly IReadOnlyList<string> OverlayStyles = [Rings, Single, Card, Plain];
     public const double MinScale = 0.5, MaxScale = 2;
     public static readonly IReadOnlyList<string> KnownOverlayItems = ["fps", "ping", "cpu", "gpu", "ram", "net"];
 
@@ -13,7 +14,9 @@ public sealed record AppSettings
     public bool StartWithWindows { get; init; }
     public bool CpuTempEnabled { get; init; }
     public bool OverlayVisible { get; init; } = true;
-    /// <summary>"halkali" ya da "sade"</summary>
+    /// <summary>Renk temasının anahtarı (Theme.All).</summary>
+    public string Theme { get; init; } = Core.Theme.Default;
+    /// <summary>OverlayStyles içinden biri.</summary>
     public string OverlayStyle { get; init; } = Rings;
     public double OverlayOpacity { get; init; } = 0.85;
     /// <summary>Göstergenin boyutu; 1 normal boyuttur.</summary>
@@ -59,7 +62,8 @@ public sealed record AppSettings
             Ping = Ping is { IsValid: true } ? Ping : d.Ping,
             CpuTemp = CpuTemp is { IsValid: true } ? CpuTemp : d.CpuTemp,
             GpuTemp = GpuTemp is { IsValid: true } ? GpuTemp : d.GpuTemp,
-            OverlayStyle = OverlayStyle is Rings or Plain ? OverlayStyle : d.OverlayStyle,
+            Theme = Core.Theme.Of(Theme).Key,
+            OverlayStyle = OverlayStyles.Contains(OverlayStyle) ? OverlayStyle : d.OverlayStyle,
             OverlayOpacity = OverlayOpacity is >= 0.3 and <= 1 ? OverlayOpacity : d.OverlayOpacity,
             OverlayScale = Math.Clamp(OverlayScale, MinScale, MaxScale),
             Hotkey = Hotkey is not null && HotkeyCombo.IsValid(Hotkey) ? Hotkey : d.Hotkey,

@@ -33,7 +33,8 @@ public partial class MainWindow : Window
     string? shownReport, openGraph;
     readonly Dictionary<string, RingItem> rings = [];
     readonly Dictionary<SortKey, ChooserItem> choosers = [];
-    readonly Dictionary<SortKey, IReadOnlyList<Brush>> shades = [];
+    readonly Dictionary<SortKey, (string Color, IReadOnlyList<Brush> Shades)> shades = [];
+    bool introPlayed;
     SortKey sort = SortKey.Cpu;
     CancellationTokenSource? speedTest;
 
@@ -44,6 +45,7 @@ public partial class MainWindow : Window
         AddChooser(SortKey.Cpu, "İşlemci", "Cpu");
         AddChooser(SortKey.Ram, "RAM", "Ink");
         AddChooser(SortKey.Gpu, "Ekran kartı", "Gpu");
+        foreach (var t in Theme.All) AddTheme(t);
         programTimer.Tick += (_, _) => ReadPrograms();
         IsVisibleChanged += (_, _) => { UpdateProgramTimer(); if (IsVisible && reportsStale) LoadReports(); Render(); };
         StateChanged += (_, _) => { UpdateProgramTimer(); Render(); };
@@ -55,13 +57,30 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        var dark = 1;
+        ColorCaption();
+    }
+
+    void ColorCaption()
+    {
         var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0) return;
+        var dark = ThemeResources.Current is { Light: true } ? 0 : 1;
         Native.DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
         // Başlık çubuğu pencereyle aynı renk (Windows 11); sıra mavi, yeşil, kırmızı.
         var c = ((SolidColorBrush)Ui.Brush("Back")).Color;
         var caption = c.B << 16 | c.G << 8 | c.R;
         Native.DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
+    }
+
+    public void OnThemeChanged()
+    {
+        ColorCaption();
+        foreach (var (key, (color, _)) in shades.ToList()) shades[key] = (color, Ui.Shades(color, Slices));
+        ThemeResources.Redraw(this);
+        ShowDials(settings.Current.SpeedDownMbps, settings.Current.SpeedUpMbps);
+        ShowReport();
+        ShowPrograms();
+        Render();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -118,6 +137,9 @@ public partial class MainWindow : Window
         foreach (var gone in rings.Keys.Where(k => !seen.Contains(k)).ToList()) { Rings.Children.Remove(rings[gone].Root); rings.Remove(gone); }
 
         RenderGraphs(s);
+        if (introPlayed || h is null || d.Ping is null) return;
+        introPlayed = true;
+        foreach (var dial in rings.Values.Select(r => r.Dial).Concat([GpuDial, NetDial, CpuDial])) dial.PlayIntro();
     }
 
     /// <summary>Dış halka sıcaklık, iç halka doluluk. Sıcaklık okunamıyorsa tek halka doluluğu gösterir.</summary>
@@ -131,7 +153,8 @@ public partial class MainWindow : Window
     RingItem AddRing(string name, bool withRing)
     {
         var dial = new Dial { Kind = DialKind.Ring, Width = 52, Height = 52, Margin = new(0, 0, 12, 0), Visibility = withRing ? Visibility.Visible : Visibility.Collapsed };
-        var value = new TextBlock { Foreground = Ui.Brush("Muted"), FontSize = 13 };
+        var value = new TextBlock { FontSize = 13 };
+        value.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = name, FontSize = 16 }, value } };
         var root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 4, 20, 10), Children = { dial, words } };
         Rings.Children.Add(root);
@@ -305,8 +328,11 @@ public partial class MainWindow : Window
     void AddChooser(SortKey key, string name, string color)
     {
         var dial = new Dial { Kind = DialKind.Ring, Width = 46, Height = 46, Margin = new(0, 0, 12, 0) };
-        var value = new TextBlock { Foreground = Ui.Brush("Muted"), FontSize = 13 };
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = name, FontSize = 16, Foreground = Ui.Brush("Ink") }, value } };
+        var value = new TextBlock { FontSize = 13 };
+        value.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var title = new TextBlock { Text = name, FontSize = 16 };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, value } };
         var button = new RadioButton
         {
             Style = (Style)Resources["Chooser"], IsChecked = key == sort, GroupName = "sort",
@@ -315,7 +341,7 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(button, name);
         button.Checked += (_, _) => { sort = key; ShowPrograms(); };
         choosers[key] = new(button, dial, value);
-        shades[key] = Ui.Shades(color, Slices);
+        shades[key] = (color, Ui.Shades(color, Slices));
         Choosers.Children.Add(button);
     }
 
@@ -338,7 +364,7 @@ public partial class MainWindow : Window
         var h = monitor.Current.Hardware;
         RenderChoosers(h);
         var top = ProcessGrouping.Top(processes, sort);
-        var colors = shades[sort];
+        var colors = shades[sort].Shades;
         var (ink, muted) = (Ui.Brush("Ink"), Ui.Brush("Muted"));
         static string Percent(double v) => v is > 0 and < 10 ? $"%{v:0.0}" : $"%{v:0}";
         static string Memory(double mb) => mb >= 1024 ? $"{mb / 1024:0.0} GB" : $"{mb:0} MB";
@@ -413,7 +439,9 @@ public partial class MainWindow : Window
         Reports.SelectedItem = Reports.Items.OfType<ReportRow>().FirstOrDefault(r => r.Report.Id == id) ?? Reports.SelectedItem;
     }
 
-    void OnReportSelected(object sender, SelectionChangedEventArgs e)
+    void OnReportSelected(object sender, SelectionChangedEventArgs e) => ShowReport();
+
+    void ShowReport()
     {
         if (Reports.SelectedItem is not ReportRow { Report: var r }) return;
         ReportTitle.Text = r.Game;
@@ -522,7 +550,8 @@ public partial class MainWindow : Window
         Opacity_.Value = s.OverlayOpacity;
         ScaleSlider.Value = s.OverlayScale;
         ScaleText.Text = $"%{s.OverlayScale * 100:0}";
-        StyleBox.SelectedIndex = s.OverlayStyle == AppSettings.Plain ? 1 : 0;
+        StyleBox.SelectedIndex = AppSettings.OverlayStyles.ToList().IndexOf(s.OverlayStyle);
+        foreach (RadioButton b in ThemeChoices.Children) b.IsChecked = (string)b.Tag == s.Theme;
         HotkeyBox.Text = s.Hotkey;
         HotkeyProblem.Text = app.HotkeyWorks ? "" : "Bu kısayolu başka bir program kullanıyor.";
         // Kullanıcı sınır yazarken ya da hatayı düzeltirken yazdığını silme.
@@ -559,6 +588,7 @@ public partial class MainWindow : Window
         ShowLimitDials(s, monitor.Current);
         PreviewBox.Opacity = s.OverlayVisible ? 1 : 0.35;
         PreviewNote.Text = !s.OverlayVisible ? "Gösterge şu an kapalı." : sample ? "Göstergenin oyundaki görünümü. FPS satırı örnektir." : "Göstergenin oyundaki görünümü.";
+        if (OverlayView.RingOrder(monitor.Current, s) is { Length: > 0 } order) PreviewNote.Text += $" Halkalar dıştan içe: {order}.";
     }
 
     /// <summary>Sarı ve kırmızı bölgeler ile değerin şu an nerede olduğu.</summary>
@@ -625,7 +655,29 @@ public partial class MainWindow : Window
 
     void OnStyle(object sender, SelectionChangedEventArgs e)
     {
-        if (!loading && IsLoaded) settings.Update(s => s with { OverlayStyle = StyleBox.SelectedIndex == 1 ? AppSettings.Plain : AppSettings.Rings });
+        if (!loading && IsLoaded) settings.Update(s => s with { OverlayStyle = AppSettings.OverlayStyles[Math.Max(0, StyleBox.SelectedIndex)] });
+    }
+
+    /// <summary>Temanın zemini ve üç ölçüm rengiyle küçük bir örnek.</summary>
+    void AddTheme(Theme t)
+    {
+        System.Windows.Shapes.Ellipse Dot(string color) => new() { Width = 8, Height = 8, Margin = new(1.5, 0, 1.5, 0), Fill = ThemeResources.BrushOf(color) };
+        var swatch = new Border
+        {
+            Width = 48, Height = 28, CornerRadius = new(14), BorderThickness = new(1.5), Margin = new(0, 0, 10, 0),
+            Background = ThemeResources.BrushOf(t.Back), BorderBrush = ThemeResources.BrushOf(t.Muted),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { Dot(t.Net), Dot(t.Gpu), Dot(t.Cpu) } },
+        };
+        var name = new TextBlock { Text = t.Name, VerticalAlignment = VerticalAlignment.Center };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        var button = new RadioButton
+        {
+            Style = (Style)Resources["Chooser"], GroupName = "tema", Tag = t.Key,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { swatch, name } },
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, t.Name);
+        button.Checked += (_, _) => { if (!loading) settings.Update(s => s with { Theme = t.Key }); };
+        ThemeChoices.Children.Add(button);
     }
 
     void OnHotkey(object sender, KeyEventArgs e)

@@ -2,33 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
     <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"/>
-      </ResourceDictionary.MergedDictionaries>
+      <!-- Renkleri ve açık/koyu Fluent sözlüğünü ThemeResources yükler. -->
       <FontFamily x:Key="Face">Bahnschrift, Segoe UI</FontFamily>
       <!-- Küçük yazılar normal kalınlıkta ağır duruyor. -->
       <FontFamily x:Key="BodyFace">Bahnschrift SemiLight, Bahnschrift, Segoe UI</FontFamily>
-      <SolidColorBrush x:Key="Back" Color="#13232B"/>
-      <SolidColorBrush x:Key="Panel" Color="#1B3039"/>
-      <SolidColorBrush x:Key="Track" Color="#24404B"/>
-      <SolidColorBrush x:Key="Ink" Color="#EAF4F2"/>
-      <SolidColorBrush x:Key="Muted" Color="#8FAAB0"/>
-      <!-- Her ölçümün kendi rengi; sınır aşılınca Warn ya da Bad olur. -->
-      <SolidColorBrush x:Key="Net" Color="#5FE0B0"/>
-      <SolidColorBrush x:Key="Gpu" Color="#FFB454"/>
-      <SolidColorBrush x:Key="Cpu" Color="#7DB8FF"/>
-      <SolidColorBrush x:Key="Good" Color="#5FE0B0"/>
-      <SolidColorBrush x:Key="Warn" Color="#F5DC4B"/>
-      <SolidColorBrush x:Key="Bad" Color="#FF6B70"/>
-      <!-- Fluent denetimleri Windows vurgu rengi yerine Nabız'ınkini kullansın. -->
-      <Color x:Key="{x:Static SystemColors.AccentColorKey}">#5FE0B0</Color>
-      <Color x:Key="{x:Static SystemColors.AccentColorLight1Key}">#5FE0B0</Color>
-      <Color x:Key="{x:Static SystemColors.AccentColorLight2Key}">#5FE0B0</Color>
-      <Color x:Key="{x:Static SystemColors.AccentColorLight3Key}">#5FE0B0</Color>
-      <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorBrushKey}" Color="#5FE0B0"/>
-      <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight1BrushKey}" Color="#5FE0B0"/>
-      <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight2BrushKey}" Color="#5FE0B0"/>
-      <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight3BrushKey}" Color="#5FE0B0"/>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

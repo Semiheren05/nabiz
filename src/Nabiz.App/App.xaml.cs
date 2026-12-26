@@ -79,6 +79,11 @@ public partial class App : Application
     {
         if (IsExiting) return;
         var s = settings.Current;
+        if (ThemeResources.Apply(s.Theme))
+        {
+            main?.OnThemeChanged();
+            if (overlay is not null) ThemeResources.Redraw(overlay);
+        }
         if (s.Hotkey != registeredHotkey || !HotkeyWorks)
         {
             HotkeyWorks = hotkey!.TryRegister(s.Hotkey, ToggleOverlay);

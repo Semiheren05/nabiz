@@ -9,95 +9,149 @@ namespace Nabiz.App.Views;
 /// <summary>Göstergenin içeriği. Oyunun üstünde ve Ayarlar'daki önizlemede aynısı kullanılır.</summary>
 public partial class OverlayView : UserControl
 {
+    /// <summary>Halka ya da çubuk olarak gösterilebilen bir değer. Color sınır aşılınca değişir, Own değişmez.</summary>
+    sealed record Meter(double Fraction, Brush Color, string Text, string Unit, string Name, string Value, Brush Own);
+    sealed record CardRow(TextBlock Name, Border Bar, TextBlock Value);
+
+    const double BarWidth = 88;
     readonly Dictionary<string, Dial> dials = [];
-    bool? rings;
+    readonly List<CardRow> rows = [];
+    string? shape;
     double scale;
 
     public OverlayView() => InitializeComponent();
 
     internal void Render(Snapshot data, GameSnapshot? game, AppSettings s)
     {
+        Backdrop.Color = ((SolidColorBrush)Ui.Brush("Back")).Color;
         Backdrop.Opacity = s.OverlayOpacity;
-        ApplyShape(s.OverlayStyle != AppSettings.Plain, s.OverlayScale);
+        ApplyShape(s.OverlayStyle, s.OverlayScale);
         Text.Inlines.Clear();
-        if (rings == true) RenderRings(data, game, s);
-        else foreach (var item in s.OverlayItems)
+        var fps = s.OverlayItems.Contains("fps") ? game?.Fps : null;
+        var meters = s.OverlayItems.Select(i => (Item: i, Meter: Read(i, data, s))).Where(x => x.Meter is not null).ToDictionary(x => x.Item, x => x.Meter!);
+        switch (shape)
         {
-            var parts = Parts(item, data, game, s).ToList();
-            if (parts.Count == 0) continue;
-            if (Text.Inlines.Count > 0) Add("   ", Ui.Brush("Muted"));
-            foreach (var (text, brush) in parts) Add(text, brush);
+            case AppSettings.Single: RenderSingle(fps, meters.Values); break;
+            case AppSettings.Card: RenderCard(fps, meters.Values, data, s); break;
+            case AppSettings.Plain:
+                foreach (var item in s.OverlayItems)
+                {
+                    var parts = Parts(item, data, game, s).ToList();
+                    if (parts.Count == 0) continue;
+                    if (Text.Inlines.Count > 0) Add("   ", Ui.Brush("Muted"));
+                    foreach (var (text, brush) in parts) Add(text, brush);
+                }
+                if (Text.Inlines.Count == 0) Add(Waiting(s), Ui.Brush("Muted"));
+                break;
+            default:
+                RenderRings(fps, meters, data, s);
+                if (Text.Inlines.Count == 0 && fps is null && meters.Count == 0) Add(Waiting(s), Ui.Brush("Muted"));
+                break;
         }
-        if (Text.Inlines.Count == 0 && FpsBlock.Visibility != Visibility.Visible && dials.Count == 0) Add(s.OverlayItems is not ["fps"] ? "Ölçülüyor…" : s.FpsEnabled ? "Oyun bekleniyor" : "FPS ölçümü kapalı", Ui.Brush("Muted"));
-        Line.Text = s.BottleneckLine ? game?.Bottleneck ?? "" : "";
+        // Tek kadranda yazıya yer yok.
+        Line.Text = s.BottleneckLine && shape != AppSettings.Single ? game?.Bottleneck ?? "" : "";
         Line.Visibility = Line.Text == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    void ApplyShape(bool useRings, double size)
+    /// <summary>Tek kadranda halkaların adı yazmaz; Ayarlar bu sırayı gösterir.</summary>
+    internal static string? RingOrder(Snapshot d, AppSettings s)
+        => s.OverlayStyle != AppSettings.Single ? null : string.Join(", ", s.OverlayItems.Select(i => Read(i, d, s)?.Name).OfType<string>());
+
+    static string Waiting(AppSettings s) => s.OverlayItems is not ["fps"] ? "Ölçülüyor…" : s.FpsEnabled ? "Oyun bekleniyor" : "FPS ölçümü kapalı";
+
+    void ApplyShape(string style, double size)
     {
-        if (rings == useRings && scale == size) return;
+        if (shape == style && scale == size) return;
         scale = Scale.ScaleX = Scale.ScaleY = size;
-        Frame.CornerRadius = new((useRings ? 34 : 6) * size);
-        var (x, y) = useRings ? (18, 7) : (10, 5);
+        var (corner, x, y) = style switch { AppSettings.Single => (72, 6, 6), AppSettings.Card => (14, 16, 11), AppSettings.Plain => (6, 10, 5), _ => (34, 18, 7) };
+        Frame.CornerRadius = new(corner * size);
         Frame.Padding = new(x * size, y * size, x * size, y * size);
-        if (rings == useRings) return;
-        rings = useRings;
-        Line.TextAlignment = useRings ? TextAlignment.Center : TextAlignment.Left;
+        if (shape == style) return;
+        shape = style;
+        static Visibility Shown(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
+        Whole.Visibility = Shown(style == AppSettings.Single);
+        CardPanel.Visibility = Shown(style == AppSettings.Card);
+        Strip.Visibility = Shown(style is AppSettings.Rings or AppSettings.Plain);
+        Line.TextAlignment = style == AppSettings.Rings ? TextAlignment.Center : TextAlignment.Left;
+        Line.MaxWidth = style == AppSettings.Card ? CardPanel.Width : double.PositiveInfinity;
         FpsBlock.Visibility = Visibility.Collapsed;
         Dials.Children.Clear();
         dials.Clear();
     }
 
-    void RenderRings(Snapshot d, GameSnapshot? game, AppSettings s)
+    void RenderRings(double? fps, Dictionary<string, Meter> meters, Snapshot d, AppSettings s)
     {
-        var fps = s.OverlayItems.Contains("fps") ? game?.Fps : null;
         FpsBlock.Visibility = fps is null ? Visibility.Collapsed : Visibility.Visible;
         if (fps is { } f) FpsText.Text = $"{f:0}";
-
-        var h = d.Hardware;
-        var wanted = s.OverlayItems.Where(i => i switch
-        {
-            "ping" => d.Ping is not null,
-            "gpu" => h?.GpuTemp is not null || h?.GpuLoad is not null,
-            "cpu" => h?.CpuTemp is not null || h?.CpuLoad is not null,
-            "ram" => h is { RamUsedGb: not null, RamTotalGb: not null },
-            _ => false,
-        }).ToList();
-        if (!wanted.SequenceEqual(dials.Keys))
+        if (!meters.Keys.SequenceEqual(dials.Keys))
         {
             Dials.Children.Clear();
             dials.Clear();
-            foreach (var name in wanted)
+            foreach (var name in meters.Keys)
             {
                 var dial = new Dial { Kind = DialKind.Compact, Animated = false, Width = 54, Height = 54, Margin = new(5, 0, 5, 0) };
                 dials[name] = dial;
                 Dials.Children.Add(dial);
             }
         }
-        foreach (var (name, dial) in dials) Fill(name, dial, d, s);
+        foreach (var (name, m) in meters) dials[name].Set(m.Fraction, m.Color, m.Text, "", m.Unit, m.Own);
         if (s.OverlayItems.Contains("net"))
-            foreach (var (text, brush) in Parts("net", d, game, s)) { if (dials.Count > 0) Add("   ", brush); Add(text, brush); }
+            foreach (var (text, brush) in Parts("net", d, null, s)) { if (dials.Count > 0) Add("   ", brush); Add(text, brush); }
     }
 
-    static void Fill(string name, Dial dial, Snapshot d, AppSettings s)
+    /// <summary>Oyun yokken ortada FPS yerine ilk değer durur.</summary>
+    void RenderSingle(double? fps, IReadOnlyCollection<Meter> meters)
     {
-        void Chip(double? temp, double? load, string own, string label, Threshold limit)
+        var (text, caption) = fps is { } f ? ($"{f:0}", "FPS") : meters.FirstOrDefault() is { } first ? (first.Text, first.Unit) : ("–", "");
+        Whole.Set([.. meters.Select(m => (m.Fraction, m.Color))], text, caption);
+    }
+
+    void RenderCard(double? fps, IReadOnlyCollection<Meter> meters, Snapshot d, AppSettings s)
+    {
+        CardFps.Visibility = fps is null ? Visibility.Collapsed : Visibility.Visible;
+        if (fps is { } f) CardFpsText.Text = $"{f:0}";
+        while (rows.Count < meters.Count) AddRow();
+        while (rows.Count > meters.Count) { rows.RemoveAt(rows.Count - 1); Rows.Children.RemoveAt(rows.Count); }
+        foreach (var (row, m) in rows.Zip(meters))
         {
-            if (temp is { } t) dial.Set(Gauge.Fraction(t, 100), Ui.OwnBrush(own, t, limit), $"{t:0}°", "", label, Ui.Brush(own));
-            else dial.Set(Gauge.Fraction(load, 100), Ui.Brush(own), $"%{load:0}", "", label);
+            (row.Name.Text, row.Name.Foreground) = (m.Name, m.Own);
+            (row.Bar.Width, row.Bar.Background) = (BarWidth * m.Fraction, m.Color);
+            (row.Value.Text, row.Value.Foreground) = (m.Value, m.Color == Ui.Brush("Warn") || m.Color == Ui.Brush("Bad") ? m.Color : Ui.Brush("Ink"));
         }
+        var net = s.OverlayItems.Contains("net") ? string.Concat(Parts("net", d, null, s).Select(p => p.Item1)) : "";
+        CardText.Text = net != "" ? net : fps is null && meters.Count == 0 ? Waiting(s) : "";
+        CardText.Visibility = CardText.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void AddRow()
+    {
+        var name = new TextBlock { FontSize = 13, Width = 40, VerticalAlignment = VerticalAlignment.Center };
+        var bar = new Border { CornerRadius = new(2.5), Height = 5, HorizontalAlignment = HorizontalAlignment.Left };
+        var track = new Border { CornerRadius = new(2.5), Height = 5, Width = BarWidth, Child = bar, VerticalAlignment = VerticalAlignment.Center };
+        track.SetResourceReference(Border.BackgroundProperty, "Track");
+        var value = new TextBlock { FontSize = 15, Width = 64, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        rows.Add(new(name, bar, value));
+        Rows.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 2, 0, 2), Children = { name, track, value } });
+    }
+
+    static Meter? Read(string item, Snapshot d, AppSettings s)
+    {
+        Meter? Chip(double? temp, double? load, string own, string name, Threshold limit)
+            => temp is { } t ? new(Gauge.Fraction(t, 100), Ui.OwnBrush(own, t, limit), $"{t:0}°", name, name, $"{t:0}°", Ui.Brush(own))
+            : load is { } l ? new(Gauge.Fraction(l, 100), Ui.Brush(own), $"%{l:0}", name, name, $"%{l:0}", Ui.Brush(own)) : null;
         var h = d.Hardware;
-        switch (name)
+        switch (item)
         {
             case "ping" when d.InternetMs is { } ms:
-                dial.Set(Gauge.Ping(ms, s.Ping), Ui.OwnBrush("Net", ms, s.Ping), ms < 1 ? "<1" : $"{ms:0}", "", "ms", Ui.Brush("Net"));
-                break;
-            case "ping":
-                dial.Set(1, Ui.Brush("Bad"), "yok", "", d.Ping is { AdapterConnected: false } ? "ağ" : "cevap", Ui.Brush("Bad"));
-                break;
-            case "gpu": Chip(h!.GpuTemp, h.GpuLoad, "Gpu", "GPU", s.GpuTemp); break;
-            case "cpu": Chip(h!.CpuTemp, h.CpuLoad, "Cpu", "CPU", s.CpuTemp); break;
-            case "ram": dial.Set(Gauge.Fraction(h!.RamUsedGb, h.RamTotalGb), Ui.Brush("Ink"), $"{h.RamUsedGb:0}", "", "GB", Ui.Brush("Muted")); break;
+                return new(Gauge.Ping(ms, s.Ping), Ui.OwnBrush("Net", ms, s.Ping), ms < 1 ? "<1" : $"{ms:0}", "ms", "Ping", Ui.Ms(ms), Ui.Brush("Net"));
+            case "ping" when d.Ping is { } p:
+                var what = p.AdapterConnected ? "cevap" : "ağ";
+                return new(1, Ui.Brush("Bad"), "yok", what, "Ping", $"{what} yok", Ui.Brush("Bad"));
+            case "gpu": return Chip(h?.GpuTemp, h?.GpuLoad, "Gpu", "GPU", s.GpuTemp);
+            case "cpu": return Chip(h?.CpuTemp, h?.CpuLoad, "Cpu", "CPU", s.CpuTemp);
+            case "ram" when h is { RamUsedGb: { } used, RamTotalGb: { } all }:
+                return new(Gauge.Fraction(used, all), Ui.Brush("Ink"), $"{used:0}", "GB", "RAM", $"{used:0} GB", Ui.Brush("Muted"));
+            default: return null;
         }
     }
 
