@@ -65,4 +65,13 @@ public class CauseFinderTests
         for (var t = 0.0; t < 5000; t += 10) m.Add(new(1, "a", t, 10, 9.5));
         Assert.Null(m.Text(5000));
     }
+
+    [Fact]
+    public void Kare_gelmeyince_darbogaz_yorumu_kalkar()
+    {
+        var m = Meter(9.5);
+        Assert.NotNull(m.Text(11000));
+        Assert.NotNull(m.Text(16000));
+        Assert.Null(m.Text(17100));
+    }
 }

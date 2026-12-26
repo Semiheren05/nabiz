@@ -9,19 +9,20 @@ static class ChildJob
 {
     const int ExtendedLimits = 9;
     const uint KillOnClose = 0x2000;
-    static readonly nint Job = Create();
+    static nint job;
 
     static nint Create()
     {
-        var job = Native.CreateJobObject(0, null);
+        var created = Native.CreateJobObject(0, null);
         var limits = new Native.JobLimits { Flags = KillOnClose };
-        if (job == 0 || !Native.SetInformationJobObject(job, ExtendedLimits, ref limits, Marshal.SizeOf<Native.JobLimits>()))
+        if (created == 0 || !Native.SetInformationJobObject(created, ExtendedLimits, ref limits, Marshal.SizeOf<Native.JobLimits>()))
             throw new Win32Exception();
-        return job;
+        return created;
     }
 
     public static void Attach(Process process)
     {
-        if (!Native.AssignProcessToJobObject(Job, process.Handle)) throw new Win32Exception();
+        if (job == 0) job = Create();
+        if (!Native.AssignProcessToJobObject(job, process.Handle)) throw new Win32Exception();
     }
 }

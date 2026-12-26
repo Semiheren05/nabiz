@@ -14,18 +14,31 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
     readonly List<ReportEvent> hitches = [];
     // Kareler 1-2 sn geç gelir; önde olup olmadığına karenin kendi zamanında bakılır.
     readonly List<(double At, bool InFront)> focus = [(startMs, true)];
+    // Öndeki pencereye saniyede bir bakılır. Kare, oyunun hâlâ önde olduğu görülene kadar bekler.
+    readonly Queue<Frame> held = new();
+    double? seenInFront;
     double? maxGpu, maxCpu;
     double gpuTempRed = double.PositiveInfinity;
-    int hitchCount;
+    int hitchCount, dropCount;
 
+    public string Id => GameReport.NewId(start);
     public string Game => game;
     public double PlayedSeconds => stats.Seconds;
 
     public void AddFrame(Frame f)
     {
         live.Add(f);
-        if (f.SwapChain != live.MainSwapChain) return;
-        var counted = IsCounted(f.AtMs);
+        if (f.SwapChain == live.MainSwapChain) held.Enqueue(f);
+    }
+
+    void Release(double untilMs)
+    {
+        while (held.TryPeek(out var f) && f.AtMs + f.FrameMs <= untilMs) Process(held.Dequeue());
+    }
+
+    void Process(Frame f)
+    {
+        var counted = IsCounted(f);
         if (counted && f.FrameMs <= FrameStats.MaxFrameMs)
         {
             stats.Add(f.FrameMs);
@@ -35,10 +48,10 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
         Collect(f.AtMs);
     }
 
-    bool IsCounted(double at)
+    bool IsCounted(Frame f)
     {
         for (var i = focus.Count - 1; i >= 0; i--)
-            if (focus[i].At <= at) return focus[i].InFront && at - focus[i].At >= ReturnMs;
+            if (focus[i].At < f.AtMs + f.FrameMs) return focus[i].InFront && f.AtMs - focus[i].At >= ReturnMs;
         return false;
     }
 
@@ -46,9 +59,11 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
     {
         foreach (var h in stutters.TakeFinished(nowMs))
         {
-            hitchCount++;
+            var drop = h.Kind == HitchKind.FpsDrop;
+            if (drop) dropCount++; else hitchCount++;
             if (hitches.Count < MaxHitches)
-                hitches.Add(new(start + TimeSpan.FromMilliseconds(h.StartMs - startMs), CauseFinder.Find(h, samples, gpuTempRed)));
+                hitches.Add(new(start + TimeSpan.FromMilliseconds(h.StartMs - startMs),
+                    (drop ? "FPS düştü: " : "") + CauseFinder.Find(h, samples, gpuTempRed)));
         }
     }
 
@@ -64,11 +79,16 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
 
     static double? Max(double? a, double? b) => a is null ? b : b is null ? a : Math.Max(a.Value, b.Value);
 
+    /// <summary>Oyun arkaya geçtiyse, önde görüldüğü son andan beri geçen süre de sayılmaz.</summary>
     public void SetInFront(bool inFront, double nowMs)
     {
-        if (focus[^1].InFront == inFront) return;
-        if (focus.Count > 20) focus.RemoveAt(0);
-        focus.Add((nowMs, inFront));
+        if (focus[^1].InFront != inFront)
+        {
+            if (focus.Count > 20) focus.RemoveAt(0);
+            focus.Add((inFront ? nowMs : seenInFront ?? startMs, inFront));
+        }
+        if (inFront) seenInFront = nowMs;
+        Release(nowMs);
     }
 
     public double? Fps(double nowMs) => live.Fps(nowMs);
@@ -81,7 +101,7 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
         Collect(double.PositiveInfinity);
     }
 
-    public GameReport Report(IReadOnlyList<LagEvent> lagEvents) => new(GameReport.NewId(start), game, start, stats.Seconds,
+    public GameReport Report(IReadOnlyList<LagEvent> lagEvents) => new(Id, game, start, stats.Seconds,
         stats.AverageFps, stats.LowFps, maxGpu, maxCpu, hitchCount, [.. hitches],
-        [.. lagEvents.Where(e => e.Time >= start).OrderBy(e => e.Time).Select(e => new ReportEvent(e.Time, e.Text))]);
+        [.. lagEvents.Where(e => e.Time >= start).OrderBy(e => e.Time).Select(e => new ReportEvent(e.Time, e.Text))], dropCount);
 }

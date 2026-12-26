@@ -10,6 +10,9 @@ namespace Nabiz.App;
 /// <summary>Oyun öndeyken göstergeye verilen değerler.</summary>
 sealed record GameSnapshot(string Game, double? Fps, string? Bottleneck);
 
+/// <summary>Ölçülen oyun; arkadayken de doludur. Failed, FPS aracının çalışmadığını söyler.</summary>
+sealed record MeasuredGame(string Name, string ReportId, bool Failed);
+
 /// <summary>Oyunu algılar, karelerini ölçer ve raporunu yazar. FPS kapalıyken hiçbir şey okumaz.</summary>
 sealed class GameService(MonitorService monitor, SettingsService settings) : IDisposable
 {
@@ -24,7 +27,8 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
     GameSession? session;
     ProcessReader? processes;
     (string? Name, double? Cpu) topOther;
-    int measuredPid, tick;
+    string? measuredExe;
+    int measuredPid, tick, waited;
     bool failed;
     DateTimeOffset savedAt;
     ForegroundApp? lastSeen;
@@ -36,6 +40,10 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
 
     public ReportStore Reports { get; } = new(AppPaths.Games);
     public GameSnapshot? Current { get { lock (gate) return current; } }
+    public MeasuredGame? Measured
+    {
+        get { lock (gate) return session is not null && detector.State == GameState.Playing ? new(session.Game, session.Id, failed) : null; }
+    }
     /// <summary>Nabız dışında en son öne gelen program; "Bu bir oyun" düğmesi için.</summary>
     public ForegroundApp? LastSeen { get { lock (gate) return lastSeen; } }
 
@@ -53,10 +61,10 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
             {
                 try
                 {
-                    // İzin oturum boyunca değişmez; yalnızca açılırken bak.
-                    if (!settings.Current.FpsEnabled) { if (ready) Leave(); ready = false; }
+                    if (!settings.Current.FpsEnabled) { if (ready) Leave(); ready = false; waited = 0; }
                     else if (ready) Step();
-                    else if (FpsPermission.State == FpsAccess.Ready && PresentMonRunner.Problem() is null)
+                    // İzin ancak oturum yenilenince değişir; sık bakmaya gerek yok.
+                    else if (waited++ % 30 == 0 && FpsPermission.State == FpsAccess.Ready && PresentMonRunner.Problem() is null)
                     {
                         PresentMonRunner.CloseSession();
                         ready = true;
@@ -74,6 +82,7 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
         var (now, ms, app, s) = (DateTimeOffset.Now, NowMs, foreground.Read(), settings.Current);
         var start = 0;
         GameSession? ended = null;
+        var unwanted = false;
         lock (gate)
         {
             if (app is not null && app.ProcessId != Environment.ProcessId && app.ExeName is not "explorer") lastSeen = app;
@@ -83,13 +92,15 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
             var pid = detector.Game?.ProcessId ?? 0;
             if (pid != measuredPid)
             {
-                (ended, session, current, failed) = (session, null, null, false);
+                unwanted = measuredExe is not null && s.NotGames.Contains(measuredExe, StringComparer.OrdinalIgnoreCase);
+                (ended, session, current, failed, measuredExe) = (session, null, null, false, detector.Game?.ExeName);
                 (measuredPid, start, tick, processes, topOther) = (pid, pid, 0, null, default);
                 if (pid != 0) (session, savedAt) = (new(GameDetector.DisplayName(detector.Game!), now, ms), now);
             }
         }
         if (ended is not null || start != 0) runner.Stop();
-        if (ended is not null) Finish(ended);
+        if (ended is not null && unwanted) Discard(ended.Id);
+        else if (ended is not null) Finish(ended);
         if (start != 0) runner.Start(start, OnFrame, () => { lock (gate) if (measuredPid == start) failed = true; });
         if (session is not null && detector.State == GameState.Playing) Measure(now, ms, s);
     }
@@ -140,10 +151,27 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
 
     bool Save(GameReport report)
     {
-        try { Reports.Save(report); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("rapor", e); return false; }
+        for (var attempt = 1; ; attempt++)
+        {
+            try { Reports.Save(report); break; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Dosya o an okunuyor olabilir.
+                if (attempt < 3) { Thread.Sleep(100); continue; }
+                Log.Error("rapor", e);
+                return false;
+            }
+        }
         ReportsChanged?.Invoke();
         return true;
+    }
+
+    /// <summary>"Bu oyun değil" denen programın yarım raporu kalmasın.</summary>
+    void Discard(string id)
+    {
+        try { Reports.Delete(id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("rapor", e); }
+        ReportsChanged?.Invoke();
     }
 
     /// <summary>FPS kapatılınca ya da Nabız kapanınca süren oyunun raporunu yazar.</summary>
@@ -154,7 +182,7 @@ sealed class GameService(MonitorService monitor, SettingsService settings) : IDi
         {
             (ended, session, current) = (session, null, null);
             detector.Exited(measuredPid);
-            (measuredPid, processes) = (0, null);
+            (measuredPid, measuredExe, processes) = (0, null, null);
         }
         runner.Stop();
         if (ended is not null) Finish(ended);

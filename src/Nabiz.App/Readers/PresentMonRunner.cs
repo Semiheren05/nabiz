@@ -16,15 +16,19 @@ sealed class PresentMonRunner : IDisposable
     static readonly string Tool = Path.Combine(AppContext.BaseDirectory, "tools", "PresentMon-2.6.1-x64.exe");
 
     readonly Lock gate = new();
+    static bool verified;
     Process? process;
     int generation;
 
     /// <summary>Araç kullanılamıyorsa nedeni; kullanılabiliyorsa null.</summary>
     public static string? Problem()
     {
+        // Yalnızca bilgi içindir; araç her çalıştırılmadan önce yeniden denetlenir.
+        if (verified) return null;
         try
         {
             using var file = OpenVerified();
+            verified = file is not null;
             return file is null ? "FPS aracı değiştirilmiş, bu yüzden çalıştırılmıyor. Nabız'ı yeniden kur." : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -52,7 +56,13 @@ sealed class PresentMonRunner : IDisposable
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8,
         })!;
         try { ChildJob.Attach(p); }
-        catch (Win32Exception e) { Log.Error("FPS aracı", e); }
+        catch
+        {
+            // Nabız'a bağlanamayan araç, Nabız çökerse açık kalırdı.
+            Kill(p);
+            p.Dispose();
+            throw;
+        }
         return p;
     }
 
@@ -81,20 +91,30 @@ sealed class PresentMonRunner : IDisposable
                 var error = new StringBuilder();
                 p.ErrorDataReceived += (_, e) => { if (error.Length < 2000) error.AppendLine(e.Data); };
                 p.BeginErrorReadLine();
+                using var output = p.StandardOutput;
 
                 var csv = new FrameCsv();
-                while (p.StandardOutput.ReadLine() is { } line)
+                while (output.ReadLine() is { } line)
                 {
                     if (csv.Parse(line) is { } frame) { if (frame.ProcessId == processId) onFrame(frame); }
                     else if (!csv.HeaderValid) { Log.Error("FPS aracı", new InvalidDataException("Beklenen sütunlar yok")); attempt = 2; Kill(p); break; }
                 }
-                p.WaitForExit(3000);
                 lock (gate) if (mine != generation) return;
+                p.WaitForExit(3000);
+                p.Dispose();
                 Log.Error("FPS aracı", new InvalidOperationException("Beklenmedik biçimde kapandı: " + error.ToString().Trim()));
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException) { Log.Error("FPS aracı", e); }
-        lock (gate) if (mine != generation) return;
+        catch (Exception e)
+        {
+            lock (gate) if (mine != generation) return; // Stop kapattı
+            Log.Error("FPS aracı", e);
+        }
+        lock (gate)
+        {
+            if (mine != generation) return;
+            process = null;
+        }
         onFailed();
     }
 
@@ -122,7 +142,7 @@ sealed class PresentMonRunner : IDisposable
             using var p = Launch($"{Session} --terminate_existing_session");
             if (p is not null && !p.WaitForExit(3000)) Kill(p);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception) { Log.Error("FPS aracı", e); }
+        catch (Exception e) { Log.Error("FPS aracı", e); }
     }
 
     static void Kill(Process p)

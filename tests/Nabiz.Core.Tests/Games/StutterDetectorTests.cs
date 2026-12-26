@@ -64,4 +64,23 @@ public class StutterDetectorTests
         One(100); Run(7, 1);
         Assert.Null(Assert.Single(All()).GpuBusyRatio);
     }
+
+    [Fact]
+    public void Kalici_yeni_fps_duzeyi_dusus_degildir()
+    {
+        Run(2, 60); Run(7, 60); // menüden oyuna geçiş
+        Assert.Empty(All());
+        Run(12.5, 5); Run(7, 2); // yeni düzeye göre %56, sonra toparlanma
+        Assert.Equal(HitchKind.FpsDrop, Assert.Single(All()).Kind);
+    }
+
+    [Fact]
+    public void Dusus_toparlaninca_bildirilir()
+    {
+        Run(10, 70); Run(20, 8);
+        Assert.Empty(All());
+        Run(10, 2);
+        var h = Assert.Single(All());
+        Assert.InRange(h.EndMs - h.StartMs, 6000, 9000);
+    }
 }

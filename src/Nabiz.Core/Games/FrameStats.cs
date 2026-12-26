@@ -39,8 +39,24 @@ public sealed class FrameStats
 /// <summary>Anlık FPS. Oyunun birden çok görüntü zinciri varsa en çok kare vereni izler.</summary>
 public sealed class LiveFps
 {
-    const double WindowMs = 1000, SilenceMs = 4000;
-    readonly Dictionary<string, Queue<Frame>> chains = [];
+    const double WindowMs = 1000, SilenceMs = 4000, MemoryMs = 10_000;
+
+    sealed class Chain
+    {
+        public readonly Queue<Frame> Window = new();
+        double score, at;
+
+        public void Add(Frame f)
+        {
+            Window.Enqueue(f);
+            (score, at) = (ScoreAt(f.AtMs) + 1, f.AtMs);
+        }
+
+        /// <summary>Son 10 saniye ağırlıklı kare sayısı; kısa bir duraklama sırayı değiştirmez.</summary>
+        public double ScoreAt(double now) => score * Math.Exp(Math.Min(0, at - now) / MemoryMs);
+    }
+
+    readonly Dictionary<string, Chain> chains = [];
     double last = double.NegativeInfinity;
 
     public string? MainSwapChain { get; private set; }
@@ -49,21 +65,22 @@ public sealed class LiveFps
     {
         last = Math.Max(last, f.AtMs);
         if (!chains.TryGetValue(f.SwapChain, out var own)) chains[f.SwapChain] = own = new();
-        own.Enqueue(f);
-        foreach (var (name, frames) in chains)
+        own.Add(f);
+        foreach (var (name, chain) in chains)
         {
-            while (frames.TryPeek(out var old) && old.AtMs <= last - WindowMs) frames.Dequeue();
-            if (frames.Count == 0) chains.Remove(name);
+            while (chain.Window.TryPeek(out var old) && old.AtMs <= last - WindowMs) chain.Window.Dequeue();
+            if (chain.Window.Count == 0 && chain.ScoreAt(last) < 0.5) chains.Remove(name);
         }
-        var main = MainSwapChain is not null && chains.TryGetValue(MainSwapChain, out var m) ? m.Count : 0;
+        var main = MainSwapChain is not null && chains.TryGetValue(MainSwapChain, out var m) ? m.ScoreAt(last) : 0;
         // Eşitliğe yakın sayılarda zincirler arasında gidip gelmesin.
-        if (own.Count > main * 1.2) MainSwapChain = f.SwapChain;
+        if (own.ScoreAt(last) > main * 1.2) MainSwapChain = f.SwapChain;
     }
 
     /// <summary>Satırlar 1-2 sn geç geldiği için süre, gelen son kareden geriye ölçülür.</summary>
     public double? Fps(double nowMs)
     {
-        if (nowMs - last > SilenceMs || MainSwapChain is null || !chains.TryGetValue(MainSwapChain, out var frames)) return null;
+        if (nowMs - last > SilenceMs || MainSwapChain is null || !chains.TryGetValue(MainSwapChain, out var chain)) return null;
+        var frames = chain.Window;
         var total = frames.Sum(f => f.FrameMs);
         return total > 0 ? 1000 * frames.Count / total : null;
     }

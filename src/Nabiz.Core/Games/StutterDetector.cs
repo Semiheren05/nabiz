@@ -10,6 +10,8 @@ public sealed class StutterDetector
     const double LongFrameMs = 50, LongFrameFactor = 3, MedianWindowMs = 10_000, WarmUpMs = 30_000, MergeMs = 5000;
     const double DropRatio = 0.6;
     const int DropSeconds = 3, FpsWindow = 60, MinSeconds = 20;
+    // Bu kadar süren düşüş artık yeni düzeydir (menüden oyuna geçiş gibi).
+    const double NewLevelMs = 30_000;
 
     sealed class Pending(HitchKind kind, double start)
     {
@@ -37,7 +39,7 @@ public sealed class StutterDetector
     readonly List<Second> low = [];
     readonly List<Pending> pending = [];
     Second second;
-    double? first;
+    double? first, baseline;
 
     public void Add(Frame f, bool counted)
     {
@@ -45,7 +47,7 @@ public sealed class StutterDetector
         if (!counted || f.FrameMs > FrameStats.MaxFrameMs)
         {
             second = default;
-            low.Clear();
+            EndDrop();
             return;
         }
 
@@ -69,16 +71,25 @@ public sealed class StutterDetector
 
     void CloseSecond(bool ready)
     {
-        if (ready && fps.Count >= MinSeconds && second.Fps < DropRatio * Median(fps))
+        if (baseline is null && ready && fps.Count >= MinSeconds) baseline = Median(fps);
+        if (second.Fps < DropRatio * baseline)
         {
             low.Add(second);
-            if (low.Count >= DropSeconds)
-                foreach (var s in low.Count == DropSeconds ? low : low[^1..])
-                    Report(HitchKind.FpsDrop, low[0].Start, s.End, s.Worst, s.GpuFrameMs, s.GpuMs);
+            if (second.End - low[0].Start <= NewLevelMs) return;
+            fps.Clear();
         }
-        else low.Clear();
+        // Ancak toparlanan düşüş bildirilir.
+        else if (low.Count >= DropSeconds)
+            foreach (var s in low) Report(HitchKind.FpsDrop, low[0].Start, s.End, s.Worst, s.GpuFrameMs, s.GpuMs);
+        EndDrop();
         if (fps.Count == FpsWindow) fps.Dequeue();
         fps.Enqueue(second.Fps);
+    }
+
+    void EndDrop()
+    {
+        low.Clear();
+        baseline = null;
     }
 
     void Report(HitchKind kind, double start, double end, double worst, double gpuFrameMs, double gpuMs)

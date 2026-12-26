@@ -46,4 +46,17 @@ public class FrameStatsTests
         Assert.Null(live.Fps(7100));
         Assert.Null(new LiveFps().Fps(0));
     }
+
+    [Fact]
+    public void Tek_duraklama_goruntu_zincirini_degistirmez()
+    {
+        var live = new LiveFps();
+        const double ms = 1000 / 60.0;
+        for (var t = 0.0; t < 60_000; t += ms)
+        {
+            if (t is < 30_000 or > 31_500) live.Add(new(1, "oyun", t, ms, null));
+            if (t > 100) live.Add(new(1, "yan", t, ms, null));
+        }
+        Assert.Equal("oyun", live.MainSwapChain);
+    }
 }

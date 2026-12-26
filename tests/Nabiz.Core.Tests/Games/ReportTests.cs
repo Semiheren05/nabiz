@@ -70,4 +70,14 @@ public sealed class ReportTests : IDisposable
         Assert.Throws<ArgumentException>(() => new ReportStore(Folder).Delete(id));
         Assert.True(File.Exists(outside));
     }
+
+    [Fact]
+    public void Dusus_sayisi_olmayan_eski_rapor_acilir()
+    {
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(Path.Combine(Folder, "20261226-210000.json"),
+            """{"Id":"20261226-210000","Game":"Oyun","Start":"2026-12-26T21:00:00+03:00","PlayedSeconds":300,"HitchCount":2,"Hitches":[],"NetworkEvents":[]}""");
+        var r = Assert.Single(new ReportStore(Folder).LoadAll());
+        Assert.Equal((2, 0), (r.HitchCount, r.DropCount));
+    }
 }

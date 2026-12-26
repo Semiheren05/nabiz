@@ -29,18 +29,19 @@ public static class CauseFinder
 /// <summary>Son 10 saniyede oyunu neyin sınırladığını yorumlar.</summary>
 public sealed class BottleneckMeter
 {
-    const double WindowMs = 10_000;
+    const double WindowMs = 10_000, SilenceMs = 6000;
     readonly Queue<Frame> window = new();
     double frameMs, gpuMs;
-    double? first, changedAt;
+    double? first, last, changedAt;
     string? text;
 
     public void Add(Frame f)
     {
         if (f.GpuBusyMs is not { } gpu) return;
         // Ara verildiyse (alt-tab, uyku) eski kareler yoruma katılmaz.
-        if (window.Count > 0 && f.AtMs - window.Last().AtMs > 5000) Reset();
+        if (f.AtMs - last > 5000) Reset();
         first ??= f.AtMs;
+        last = f.AtMs;
         window.Enqueue(f);
         frameMs += f.FrameMs;
         gpuMs += gpu;
@@ -55,12 +56,12 @@ public sealed class BottleneckMeter
     public void Reset()
     {
         window.Clear();
-        (frameMs, gpuMs, first, changedAt, text) = (0, 0, null, null, null);
+        (frameMs, gpuMs, first, last, changedAt, text) = (0, 0, null, null, null, null);
     }
 
     public string? Text(double nowMs)
     {
-        if (first is null || nowMs - first < WindowMs || frameMs <= 0) return null;
+        if (first is null || nowMs - first < WindowMs || nowMs - last > SilenceMs || frameMs <= 0) return null;
         if (changedAt is not null && nowMs - changedAt < WindowMs) return text;
         changedAt = nowMs;
         return text = Math.Round(gpuMs / frameMs, 4) switch

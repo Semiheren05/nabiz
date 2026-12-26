@@ -14,6 +14,7 @@
 **Ayarlar → Oyun** bölümünden **FPS ölçümünü aç** dersen Nabız oyunda FPS'i gösterir, takılmaların olası nedenini bulur ve oyun bitince **Oyunlar** sekmesine rapor yazar.
 
 - Ekranı kaplayan oyunlar kendiliğinden tanınır. Yanlış tanırsa **Bu bir oyun** ya da **Bu oyun değil** düğmesini kullan.
+- Üç saniyeye kadar süren yükleme donmaları takılma sayılabilir. Bir süre düşüp toparlanan FPS, "FPS düştü" diye ayrıca yazılır.
 - FPS 1-2 saniye geriden gelir. 2 dakikadan kısa oyunların raporu tutulmaz.
 - Nedenler olasılıktır; emin olunamıyorsa "Neden belli değil" yazar.
 - Hesabın bir kez Windows'un "Performans Günlüğü Kullanıcıları" grubuna eklenir ve oturumu kapatıp açman gerekir. Bundan sonra hesabınla çalışan her program bu kayıtları okuyabilir. İzni aynı yerden geri alabilirsin.
@@ -43,5 +44,6 @@ Kaldırmak için sonuna `-Kaldir` ekle.
 - AMD ve Intel ekran kartları, dizüstüler
 - PawnIO ile işlemci sıcaklığı, yönetici modu ve yönetici başlangıç görevi
 - `kur.ps1` ile kurulum ve kaldırma
+- Microsoft Store (UWP) oyunlarının tanınması
 - Minecraft gibi OpenGL oyunlarında ve hile korumalı oyunlarda FPS
 - Wi-Fi'ı kapatıp açma, uykudan uyanma

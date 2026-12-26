@@ -23,7 +23,11 @@ if ($Kaldir) {
     Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Nabiz -ErrorAction SilentlyContinue
     if (Test-Path $kisayol) { Remove-Item $kisayol }
     if (Test-Path $hedef) { Remove-Item $hedef -Recurse -Force }
-    'Nabız kaldırıldı. Ayarların %APPDATA%\Nabiz klasöründe duruyor.'
+    # Yarıda kesilen bir FPS ölçümünden kalan Windows kaydını kapat.
+    cmd /c "logman stop NabizFps -ets >nul 2>&1"
+    'Nabız kaldırıldı. Ayarların ve oyun raporların %APPDATA%\Nabiz klasöründe duruyor.'
+    'FPS izni verdiysen hesabın hâlâ Performans Günlüğü Kullanıcıları grubunda. Çıkarmak için:'
+    '  Remove-LocalGroupMember -SID S-1-5-32-559 -Member <hesap adın>'
     return
 }
 

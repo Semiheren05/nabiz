@@ -24,8 +24,8 @@ static class FpsPermission
         }
     }
 
-    /// <summary>Yönetici onayı ister. Onay verilmezse ya da işlem başarısızsa false döner.</summary>
-    public static async Task<bool> RequestAsync(bool grant)
+    /// <summary>Yönetici onayı ister. Onay verilmezse null, işlem başarısızsa false döner.</summary>
+    public static async Task<bool?> RequestAsync(bool grant)
     {
         using var me = WindowsIdentity.GetCurrent();
         try
@@ -36,7 +36,7 @@ static class FpsPermission
             await p.WaitForExitAsync();
             return p.ExitCode == 0;
         }
-        catch (Win32Exception) { return false; }
+        catch (Win32Exception) { return null; }
     }
 
     /// <summary>Yönetici olarak açılan kopyanın tek işi. Onayı başka bir yönetici verebileceği için hesap kimliği dışarıdan gelir.</summary>
@@ -46,7 +46,8 @@ static class FpsPermission
         SecurityIdentifier user;
         try { user = new(text); }
         catch (ArgumentException) { return 2; }
-        if (!user.IsAccountSid()) return 2;
+        // S-1-12-1: iş ya da okul (Entra) hesabı
+        if (!user.IsAccountSid() && !user.Value.StartsWith("S-1-12-1-", StringComparison.Ordinal)) return 2;
 
         var bytes = new byte[user.BinaryLength];
         user.GetBinaryForm(bytes, 0);

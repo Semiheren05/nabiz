@@ -6,7 +6,7 @@ public sealed record ReportEvent(DateTimeOffset Time, string Text);
 
 public sealed record GameReport(string Id, string Game, DateTimeOffset Start, double PlayedSeconds,
     double? AverageFps, double? LowFps, double? MaxGpuTemp, double? MaxCpuTemp,
-    int HitchCount, IReadOnlyList<ReportEvent> Hitches, IReadOnlyList<ReportEvent> NetworkEvents)
+    int HitchCount, IReadOnlyList<ReportEvent> Hitches, IReadOnlyList<ReportEvent> NetworkEvents, int DropCount = 0)
 {
     const int Compared = 5;
 

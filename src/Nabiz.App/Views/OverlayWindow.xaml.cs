@@ -65,7 +65,7 @@ public partial class OverlayWindow : Window
             if (Text.Inlines.Count > 0) Add("   ", Ui.Brush("Muted"));
             foreach (var (text, brush) in parts) Add(text, brush);
         }
-        if (Text.Inlines.Count == 0) Add(s.OverlayItems is ["fps"] ? "Oyun bekleniyor" : "Ölçülüyor…", Ui.Brush("Muted"));
+        if (Text.Inlines.Count == 0) Add(s.OverlayItems is not ["fps"] ? "Ölçülüyor…" : s.FpsEnabled ? "Oyun bekleniyor" : "FPS ölçümü kapalı", Ui.Brush("Muted"));
         Line.Text = s.BottleneckLine ? game?.Bottleneck ?? "" : "";
         Line.Visibility = Line.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         // Bazı oyunlar öne geçer; göstergeyi yeniden en üste al.
