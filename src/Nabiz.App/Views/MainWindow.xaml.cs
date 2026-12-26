@@ -14,7 +14,8 @@ using Nabiz.Core.Games;
 namespace Nabiz.App.Views;
 
 sealed record Graph(string Title, IReadOnlyList<double?> Values, double Maximum, Brush Stroke);
-sealed record ProgramRow(string Name, string Cpu, string Ram, string Gpu, double CpuValue, double GpuValue);
+sealed record ProgramRow(string Name, string Cpu, string Ram, string Gpu, Brush Dot, Brush CpuInk, Brush RamInk, Brush GpuInk);
+sealed record ChooserItem(RadioButton Button, Dial Dial, TextBlock Value);
 sealed record RingItem(Dial Dial, TextBlock Value, FrameworkElement Root);
 
 sealed record ReportRow(GameReport Report, string Title, string Detail);
@@ -31,12 +32,18 @@ public partial class MainWindow : Window
     bool readingProcesses, loading, reportsStale;
     string? shownReport, openGraph;
     readonly Dictionary<string, RingItem> rings = [];
+    readonly Dictionary<SortKey, ChooserItem> choosers = [];
+    readonly Dictionary<SortKey, IReadOnlyList<Brush>> shades = [];
+    SortKey sort = SortKey.Cpu;
     CancellationTokenSource? speedTest;
 
     internal MainWindow(App app, MonitorService monitor, GameService games, SettingsService settings)
     {
         (this.app, this.monitor, this.games, this.settings) = (app, monitor, games, settings);
         InitializeComponent();
+        AddChooser(SortKey.Cpu, "İşlemci", "Cpu");
+        AddChooser(SortKey.Ram, "RAM", "Ink");
+        AddChooser(SortKey.Gpu, "Ekran kartı", "Gpu");
         programTimer.Tick += (_, _) => ReadPrograms();
         IsVisibleChanged += (_, _) => { UpdateProgramTimer(); if (IsVisible && reportsStale) LoadReports(); Render(); };
         StateChanged += (_, _) => { UpdateProgramTimer(); Render(); };
@@ -75,7 +82,9 @@ public partial class MainWindow : Window
         var d = monitor.Current;
         if (Tabs.SelectedIndex == 0) RenderGeneral(d);
         else if (Tabs.SelectedIndex == 1) RenderConnection(d);
+        else if (ProgramsTab.IsSelected) RenderChoosers(d.Hardware);
         else if (GamesTab.IsSelected) RenderGames();
+        else if (SettingsTab.IsSelected) RenderPreview();
     }
 
     void RenderGeneral(Snapshot d)
@@ -163,7 +172,11 @@ public partial class MainWindow : Window
 
         var events = monitor.LagEvents;
         NoLag.Visibility = events.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LagList.ItemsSource = events.Select(e => $"{e.Time:HH:mm:ss}   {e.Text}").ToList();
+        var lines = events.Select(e => $"{e.Time:HH:mm:ss}   {e.Text}").ToList();
+        // Aynı listeyi her saniye yeniden kurmak kaydırmayı ve ekran okuyucuyu bozar.
+        if (LagList.ItemsSource is not List<string> shown || !shown.SequenceEqual(lines)) LagList.ItemsSource = lines;
+        var now = DateTimeOffset.Now;
+        LagLine.Set(Gauge.Marks(events.Select(e => e.Time), now.AddHours(-1), now));
     }
 
     /// <summary>Bilgisayardan internete giden yolda sorunlu parçayı boyar.</summary>
@@ -178,8 +191,17 @@ public partial class MainWindow : Window
             _ => ("Net", "Net"),
         };
         (HomeLine.Fill, WebLine.Fill) = (Ui.Brush(home), Ui.Brush(web));
-        static string Text(LinkStats? s) => s is null ? "" : s.MedianMs is { } ms ? Ui.Ms(ms) : "cevap yok";
-        (HomeText.Text, WebText.Text) = (Text(d.Gateway), Text(d.Internet));
+        Link(GatewayDial, d.Gateway, "Modem", home);
+        Link(WebDial, d.Internet, "İnternet", web);
+    }
+
+    /// <summary>Kadran, yolun o parçasıyla aynı renktedir.</summary>
+    void Link(Dial dial, LinkStats? stats, string label, string color)
+    {
+        var brush = Ui.Brush(color == "Track" ? "Muted" : color);
+        if (stats is null) dial.Set(0, brush, "…", "", label);
+        else if (stats.MedianMs is { } ms) dial.Set(Gauge.Ping(ms, settings.Current.Ping), brush, ms < 1 ? "<1" : $"{ms:0}", "ms", label);
+        else dial.Set(1, brush, "yok", "cevap", label);
     }
 
     static string? Describe(string name, LinkStats? s) => s switch
@@ -197,15 +219,23 @@ public partial class MainWindow : Window
 
         using var cancel = speedTest = new CancellationTokenSource();
         SpeedButton.Content = "İptal";
-        SpeedText.Text = "Ölçülüyor…";
+        SpeedText.Text = "Bağlanıyor…";
+        double? liveDown = null, liveUp = null;
+        ShowDials(null, null);
         monitor.PauseDetective = true;
         var running = true;
         try
         {
-            var progress = new Progress<double>(v => { if (running) SpeedText.Text = $"Ölçülüyor… {Ui.Speed(v)}"; });
+            var progress = new Progress<(bool Upload, double Mbps)>(v =>
+            {
+                if (!running) return;
+                if (v.Upload) liveUp = v.Mbps; else liveDown = v.Mbps;
+                SpeedText.Text = v.Upload ? "Yükleme ölçülüyor…" : "İndirme ölçülüyor…";
+                ShowDials(liveDown, liveUp);
+            });
             var (down, up) = await new SpeedTest().RunAsync(progress, cancel.Token);
             running = false;
-            if (down is null || up is null) SpeedText.Text = "Test yapılamadı";
+            if (down is null || up is null) { ShowSpeed(); SpeedText.Text = "Test yapılamadı"; }
             else
             {
                 settings.Update(s => s with { SpeedDownMbps = down, SpeedUpMbps = up });
@@ -221,8 +251,22 @@ public partial class MainWindow : Window
         }
     }
 
-    void ShowSpeed() => SpeedText.Text = settings.Current is { SpeedDownMbps: { } d, SpeedUpMbps: { } u }
-        ? $"Son sonuç: ↓ {Ui.Speed(d)}   ↑ {Ui.Speed(u)}" : "Henüz test yapılmadı";
+    void ShowSpeed()
+    {
+        var s = settings.Current;
+        SpeedText.Text = s is { SpeedDownMbps: not null, SpeedUpMbps: not null } ? "Son sonuç" : "Henüz test yapılmadı";
+        ShowDials(s.SpeedDownMbps, s.SpeedUpMbps);
+    }
+
+    /// <summary>İki kadran aynı ölçeği kullanır; yan yana karşılaştırılabilsin.</summary>
+    void ShowDials(double? down, double? up)
+    {
+        var max = Gauge.SpeedMax(down is null ? up : up is null ? down : Math.Max(down.Value, up.Value));
+        void One(Dial dial, double? v, string color, string label)
+            => dial.Set(Gauge.Fraction(v, max), Ui.Brush(color), v is { } x ? x < 10 ? $"{x:0.0}" : $"{x:0}" : "–", "Mb/s", label);
+        One(DownDial, down, "Net", "İndirme");
+        One(UpDial, up, "Cpu", "Yükleme");
+    }
 
     // ---- Programlar ----
 
@@ -256,12 +300,66 @@ public partial class MainWindow : Window
         finally { readingProcesses = false; }
     }
 
-    void OnSortChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) ShowPrograms(); }
+    const int Slices = 5;
 
-    void ShowPrograms() => Programs.ItemsSource = ProcessGrouping.Top(processes, (SortKey)SortBox.SelectedIndex)
-        .Select(p => new ProgramRow(p.Name, $"%{p.CpuPercent:0.0}",
-            p.RamMb >= 1024 ? $"{p.RamMb / 1024:0.0} GB" : $"{p.RamMb:0} MB", p.GpuPercent is { } g ? $"%{g:0}" : "",
-            p.CpuPercent, p.GpuPercent ?? 0)).ToList();
+    void AddChooser(SortKey key, string name, string color)
+    {
+        var dial = new Dial { Kind = DialKind.Ring, Width = 46, Height = 46, Margin = new(0, 0, 12, 0) };
+        var value = new TextBlock { Foreground = Ui.Brush("Muted"), FontSize = 13 };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = name, FontSize = 16, Foreground = Ui.Brush("Ink") }, value } };
+        var button = new RadioButton
+        {
+            Style = (Style)Resources["Chooser"], IsChecked = key == sort, GroupName = "sort",
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { dial, words } },
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, name);
+        button.Checked += (_, _) => { sort = key; ShowPrograms(); };
+        choosers[key] = new(button, dial, value);
+        shades[key] = Ui.Shades(color, Slices);
+        Choosers.Children.Add(button);
+    }
+
+    void RenderChoosers(HardwareReading? h)
+    {
+        void One(SortKey key, double? used, double? all, string color, string text)
+        {
+            var c = choosers[key];
+            c.Dial.Set(Gauge.Fraction(used, all), Ui.Brush(color));
+            c.Value.Text = used is null ? "Okunamadı" : text;
+        }
+        One(SortKey.Cpu, h?.CpuLoad, 100, "Cpu", $"%{h?.CpuLoad:0} dolu");
+        One(SortKey.Ram, h?.RamUsedGb, h?.RamTotalGb, "Ink", $"{h?.RamUsedGb:0} / {h?.RamTotalGb:0} GB");
+        One(SortKey.Gpu, h?.GpuLoad, 100, "Gpu", $"%{h?.GpuLoad:0} dolu");
+    }
+
+    void ShowPrograms()
+    {
+        if (processes.Count == 0) return;
+        var h = monitor.Current.Hardware;
+        RenderChoosers(h);
+        var top = ProcessGrouping.Top(processes, sort);
+        var colors = shades[sort];
+        var (ink, muted) = (Ui.Brush("Ink"), Ui.Brush("Muted"));
+        static string Percent(double v) => v is > 0 and < 10 ? $"%{v:0.0}" : $"%{v:0}";
+        static string Memory(double mb) => mb >= 1024 ? $"{mb / 1024:0.0} GB" : $"{mb:0} MB";
+        double Value(ProcessUsage p) => sort switch { SortKey.Ram => p.RamMb, SortKey.Gpu => p.GpuPercent ?? 0, _ => p.CpuPercent };
+
+        Programs.ItemsSource = top.Select((p, i) => new ProgramRow(p.Name, Percent(p.CpuPercent), Memory(p.RamMb), p.GpuPercent is { } g ? Percent(g) : "",
+            i < Slices ? colors[i] : muted, sort == SortKey.Cpu ? ink : muted, sort == SortKey.Ram ? ink : muted, sort == SortKey.Gpu ? ink : muted)).ToList();
+
+        var (used, capacity) = sort switch
+        {
+            SortKey.Ram => (h?.RamUsedGb * 1024, (h?.RamTotalGb ?? 0) * 1024),
+            SortKey.Gpu => (h?.GpuLoad, 100.0),
+            _ => (h?.CpuLoad, 100.0),
+        };
+        var shares = Shares.Of(top.Select(p => (p.Name, Value(p))), used, capacity, Slices);
+        var segments = new List<Segment>();
+        double at = 0;
+        for (var i = 0; i < shares.Count; at += shares[i++]) segments.Add(new(at, at + shares[i], i == shares.Count - 1 ? muted : colors[i]));
+        var (big, small) = used is null ? ("?", "okunamadı") : sort == SortKey.Ram ? ($"{h!.RamUsedGb:0} GB", $"{h.RamTotalGb:0} GB içinden") : ($"%{used:0}", "dolu");
+        ProgramRing.Set(segments, [new(big, 42, ink, 94, 130), new(small, 14, muted, 124, 130)], $"{big} {small}");
+    }
 
     // ---- Oyunlar ----
 
@@ -318,11 +416,18 @@ public partial class MainWindow : Window
     void OnReportSelected(object sender, SelectionChangedEventArgs e)
     {
         if (Reports.SelectedItem is not ReportRow { Report: var r }) return;
-        ReportTitle.Text = $"{r.Game} · {Ui.Duration(r.PlayedSeconds)}";
+        ReportTitle.Text = r.Game;
+        ReportWhen.Text = $"{r.Start.LocalDateTime:d MMMM HH:mm}, {Ui.Duration(r.PlayedSeconds)} oynandı";
         var facts = new List<string>();
         var s = settings.Current;
-        (ReportFps.Text, ReportLow.Text, ReportHitches.Text) = (r.AverageFps is { } a ? $"{a:0}" : "?", r.LowFps is { } low ? $"{low:0}" : "?", $"{r.HitchCount}");
-        ReportHitches.Foreground = Ui.Brush(r.HitchCount == 0 ? "Net" : "Ink");
+        // FPS'in üst sınırı yok; ekranın gösterebildiği kadarı tam halkadır.
+        var hz = Native.RefreshRate();
+        ReportFps.Set(Gauge.Fraction(r.AverageFps, hz), Ui.Brush("Net"), r.AverageFps is { } a ? $"{a:0}" : "?", r.LowFps is { } low ? $"en kötü {low:0}" : "", "Ortalama FPS",
+            innerValue: r.LowFps is null ? null : Gauge.Fraction(r.LowFps, hz));
+        var (ink, muted, bad) = (Ui.Brush("Ink"), Ui.Brush("Muted"), Ui.Brush("Bad"));
+        const double half = 0.008;
+        ReportHitches.Set([.. r.HitchMarks().Select(m => new Segment(Math.Clamp(m - half, 0, 1 - 2 * half), Math.Clamp(m + half, 2 * half, 1), bad))],
+            [new($"{r.HitchCount}", 46, r.HitchCount == 0 ? Ui.Brush("Net") : ink, 92), new("takılma", 15, muted, 125), new("Oyun boyunca", 17, ink, 181, 130)], $"Oyun boyunca {r.HitchCount} takılma");
         void Heat(Dial dial, double? temp, string own, string label, Threshold limit)
         {
             dial.Visibility = temp is null ? Visibility.Collapsed : Visibility.Visible;
@@ -335,6 +440,7 @@ public partial class MainWindow : Window
         ReportSummary.Text = string.Join(", ", facts);
         ReportSummary.Visibility = facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ReportCompare.Text = r.CompareWith(Reports.Items.OfType<ReportRow>().Select(x => x.Report)) ?? "";
+        ReportCompare.Visibility = ReportCompare.Text == "" ? Visibility.Collapsed : Visibility.Visible;
 
         static List<string> Lines(IEnumerable<ReportEvent> events) => [.. events.Select(x => $"{x.Time.LocalDateTime:HH:mm:ss}   {x.Text}")];
         var hitches = Lines(r.Hitches);
@@ -437,6 +543,39 @@ public partial class MainWindow : Window
             : $"Nabız {newer} hazır. Sende {UpdateService.Current} var.";
         UpdateButton.Visibility = newer is null ? Visibility.Collapsed : Visibility.Visible;
         loading = false;
+        RenderPreview();
+    }
+
+    /// <summary>Göstergenin kendisi, gerçek değerlerle. Oyun yokken FPS'in yerini göstermek için örnek sayı kullanılır.</summary>
+    void RenderPreview()
+    {
+        if (!Showing || !SettingsTab.IsSelected) return;
+        var s = settings.Current;
+        var game = games.Current;
+        var sample = game?.Fps is null && s.FpsEnabled && (s.OverlayItems.Contains("fps") || s.BottleneckLine);
+        Preview.Render(monitor.Current, sample ? new GameSnapshot("", 144, "Seni ekran kartı sınırlıyor") : game, s);
+        ShowLimitDials(s, monitor.Current);
+        PreviewBox.Opacity = s.OverlayVisible ? 1 : 0.35;
+        PreviewNote.Text = !s.OverlayVisible ? "Gösterge şu an kapalı." : sample ? "Göstergenin oyundaki görünümü. FPS satırı örnektir." : "Göstergenin oyundaki görünümü.";
+    }
+
+    /// <summary>Sarı ve kırmızı bölgeler ile değerin şu an nerede olduğu.</summary>
+    void ShowLimitDials(AppSettings s, Snapshot d)
+    {
+        void One(SegmentDial dial, double? now, string own, Threshold t, double max, string unit, string label)
+        {
+            var (warn, bad) = (Ui.Brush("Warn"), Ui.Brush("Bad"));
+            var (y, r) = (Gauge.Fraction(t.Yellow, max), Gauge.Fraction(t.Red, max));
+            var at = Gauge.Fraction(now, max);
+            var segments = new List<Segment> { new(y, r, warn), new(r, 1, bad) };
+            if (now is not null) segments.Add(new(Math.Max(0, at - 0.012), Math.Min(1, at + 0.012), Ui.Brush("Ink")));
+            var (big, small) = now is { } v ? ($"{v:0}{unit}", "şu an") : ("–", "okunmuyor");
+            dial.Set(segments, [new(big, 38, now is { } n ? Ui.OwnBrush(own, n, t) : Ui.Brush("Muted"), 92), new(small, 15, Ui.Brush("Muted"), 125), new(label, 17, Ui.Brush("Ink"), 181, 130)],
+                $"{label}: {small} {big}, sarı {t.Yellow:0}{unit}, kırmızı {t.Red:0}{unit}");
+        }
+        One(PingLimit, d.InternetMs, "Net", s.Ping, s.Ping.Red / Gauge.PingRedAt, " ms", "Gecikme");
+        One(CpuLimit, d.Hardware?.CpuTemp, "Cpu", s.CpuTemp, Math.Max(100, s.CpuTemp.Red * 1.1), "°", "İşlemci");
+        One(GpuLimit, d.Hardware?.GpuTemp, "Gpu", s.GpuTemp, Math.Max(100, s.GpuTemp.Red * 1.1), "°", "Ekran kartı");
     }
 
     void ShowLimits(AppSettings s)

@@ -23,6 +23,21 @@ static class Native
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processId);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
+    // ---- Ekranın yenileme hızı ----
+    [DllImport("user32.dll")] static extern nint GetDC(nint hwnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(nint hwnd, nint dc);
+    [DllImport("gdi32.dll")] static extern int GetDeviceCaps(nint dc, int index);
+
+    /// <summary>Ana ekranın saniyedeki yenileme sayısı; okunamazsa 144.</summary>
+    public static int RefreshRate()
+    {
+        var dc = GetDC(0);
+        if (dc == 0) return 144;
+        var hz = GetDeviceCaps(dc, 116);
+        ReleaseDC(0, dc);
+        return hz > 1 ? hz : 144;
+    }
+
     // ---- Öndeki pencere ----
     public const int GwlStyle = -16;
     public const int Caption = 0x00C00000;

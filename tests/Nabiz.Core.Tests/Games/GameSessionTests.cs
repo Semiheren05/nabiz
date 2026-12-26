@@ -18,6 +18,8 @@ public class GameSessionTests
     }
     void Run(double seconds, double ms = 10) { for (var end = t + seconds * 1000; t < end;) One(ms); }
     GameReport Report() { Poll(); return s.Report([]); }
+
+    [Fact] public void Bitis_oyunun_onde_gorundugu_son_andir() { Run(60); var end = Report().End; front = false; t += 30_000; Assert.Equal(end, Report().End); Assert.InRange((end!.Value - T0).TotalSeconds, 59, 61); }
     static HardwareReading Hw(double gpu) => new(70, 30, gpu, 90, 4000, 8000, 10, 32);
 
     [Fact]

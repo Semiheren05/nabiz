@@ -13,11 +13,11 @@ sealed class SpeedTest
     static readonly TimeSpan Length = TimeSpan.FromSeconds(10), WarmUp = TimeSpan.FromSeconds(2);
 
     /// <summary>Ölçülemeyen yön null döner. Kullanıcı iptalinde OperationCanceledException fırlatır.</summary>
-    public async Task<(double? Down, double? Up)> RunAsync(IProgress<double> mbps, CancellationToken ct)
+    public async Task<(double? Down, double? Up)> RunAsync(IProgress<(bool Upload, double Mbps)> mbps, CancellationToken ct)
     {
         using var http = new HttpClient();
-        var down = await Measure(Download, mbps, ct);
-        var up = await Measure(Upload, mbps, ct);
+        var down = await Measure(Download, v => mbps.Report((false, v)), ct);
+        var up = await Measure(Upload, v => mbps.Report((true, v)), ct);
         return (down, up);
 
         async Task Download(Action<int> count, CancellationToken token)
@@ -37,7 +37,7 @@ sealed class SpeedTest
         }
     }
 
-    static async Task<double?> Measure(Func<Action<int>, CancellationToken, Task> transfer, IProgress<double> progress, CancellationToken ct)
+    static async Task<double?> Measure(Func<Action<int>, CancellationToken, Task> transfer, Action<double> progress, CancellationToken ct)
     {
         long bytes = 0;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -55,7 +55,7 @@ sealed class SpeedTest
             await Task.WhenAny(all, Task.Delay(250, CancellationToken.None));
             if (limit.IsCancellationRequested) break;
             speed = (Interlocked.Read(ref bytes) - start) * 8 / 1e6 / clock.Elapsed.TotalSeconds;
-            progress.Report(speed);
+            progress(speed);
         }
         var succeeded = (await all).Any(ok => ok);
         ct.ThrowIfCancellationRequested();

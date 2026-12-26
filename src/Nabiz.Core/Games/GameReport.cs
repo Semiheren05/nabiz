@@ -6,9 +6,18 @@ public sealed record ReportEvent(DateTimeOffset Time, string Text);
 
 public sealed record GameReport(string Id, string Game, DateTimeOffset Start, double PlayedSeconds,
     double? AverageFps, double? LowFps, double? MaxGpuTemp, double? MaxCpuTemp,
-    int HitchCount, IReadOnlyList<ReportEvent> Hitches, IReadOnlyList<ReportEvent> NetworkEvents, int DropCount = 0)
+    int HitchCount, IReadOnlyList<ReportEvent> Hitches, IReadOnlyList<ReportEvent> NetworkEvents, int DropCount = 0,
+    DateTimeOffset? End = null)
 {
     const int Compared = 5;
+
+    /// <summary>Takılmaların oyunun başından sonuna göre yeri (0-1).</summary>
+    public IReadOnlyList<double> HitchMarks()
+    {
+        var end = End ?? Start.AddSeconds(PlayedSeconds);
+        foreach (var h in Hitches) if (h.Time > end) end = h.Time;
+        return Gauge.Marks(Hitches.Select(h => h.Time), Start, end);
+    }
 
     public static string NewId(DateTimeOffset start) => start.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
 

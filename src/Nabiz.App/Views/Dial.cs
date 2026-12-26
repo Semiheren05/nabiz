@@ -15,7 +15,8 @@ enum DialKind { Large, Center, Compact, Ring }
 /// </summary>
 sealed class Dial : FrameworkElement
 {
-    const double Size = 200, Middle = 100, Start = 135, Sweep = 270;
+    internal const double Size = 200, Start = 135, Sweep = 270;
+    const double Middle = 100;
     static readonly Duration Glide = new(TimeSpan.FromMilliseconds(450));
     static readonly IEasingFunction Ease = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
 
@@ -112,23 +113,24 @@ sealed class Dial : FrameworkElement
         dc.Pop();
     }
 
-    static void Arc(DrawingContext dc, double radius, double width, double from, double sweep, double value, Brush brush)
+    internal static void Arc(DrawingContext dc, double radius, double width, double from, double sweep, double value, Brush brush)
     {
-        void Draw(double degrees, Brush b)
+        Stroke(dc, radius, width, from, sweep, Ui.Brush("Track"), PenLineCap.Round);
+        if (value > 0.004) Stroke(dc, radius, width, from, sweep * Math.Min(value, 1), brush, PenLineCap.Round);
+    }
+
+    internal static void Stroke(DrawingContext dc, double radius, double width, double from, double degrees, Brush brush, PenLineCap cap)
+    {
+        var pen = new Pen(brush, width) { StartLineCap = cap, EndLineCap = cap };
+        if (degrees >= 359.5) { dc.DrawEllipse(null, pen, new(Middle, Middle), radius, radius); return; }
+        var arc = new StreamGeometry();
+        using (var g = arc.Open())
         {
-            var pen = new Pen(b, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            if (degrees >= 359.5) { dc.DrawEllipse(null, pen, new(Middle, Middle), radius, radius); return; }
-            var arc = new StreamGeometry();
-            using (var g = arc.Open())
-            {
-                g.BeginFigure(At(radius, from), false, false);
-                g.ArcTo(At(radius, from + degrees), new(radius, radius), 0, degrees > 180, SweepDirection.Clockwise, true, false);
-            }
-            arc.Freeze();
-            dc.DrawGeometry(null, pen, arc);
+            g.BeginFigure(At(radius, from), false, false);
+            g.ArcTo(At(radius, from + degrees), new(radius, radius), 0, degrees > 180, SweepDirection.Clockwise, true, false);
         }
-        Draw(sweep, Ui.Brush("Track"));
-        if (value > 0.004) Draw(sweep * Math.Min(value, 1), brush);
+        arc.Freeze();
+        dc.DrawGeometry(null, pen, arc);
     }
 
     static Point At(double radius, double degrees)
@@ -162,10 +164,12 @@ sealed class Dial : FrameworkElement
     }
 
     /// <summary>Yazıyı yatayda ortalar, sığmazsa küçültür.</summary>
-    void Write(DrawingContext dc, string s, double size, Brush brush, double centerY, double maxWidth)
+    void Write(DrawingContext dc, string s, double size, Brush brush, double centerY, double maxWidth) => Write(this, dc, s, size, brush, centerY, maxWidth);
+
+    internal static void Write(Visual owner, DrawingContext dc, string s, double size, Brush brush, double centerY, double maxWidth)
     {
         if (s == "") return;
-        FormattedText Build(double em) => new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Ui.Face, em, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        FormattedText Build(double em) => new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Ui.Face, em, brush, VisualTreeHelper.GetDpi(owner).PixelsPerDip);
         var t = Build(size);
         if (t.Width > maxWidth) t = Build(size * maxWidth / t.Width);
         dc.DrawText(t, new(Middle - t.Width / 2, centerY - t.Height / 2));

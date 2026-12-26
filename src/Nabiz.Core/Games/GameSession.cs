@@ -103,5 +103,6 @@ public sealed class GameSession(string game, DateTimeOffset start, double startM
 
     public GameReport Report(IReadOnlyList<LagEvent> lagEvents) => new(Id, game, start, stats.Seconds,
         stats.AverageFps, stats.LowFps, maxGpu, maxCpu, hitchCount, [.. hitches],
-        [.. lagEvents.Where(e => e.Time >= start).OrderBy(e => e.Time).Select(e => new ReportEvent(e.Time, e.Text))], dropCount);
+        [.. lagEvents.Where(e => e.Time >= start).OrderBy(e => e.Time).Select(e => new ReportEvent(e.Time, e.Text))], dropCount,
+        start + TimeSpan.FromMilliseconds((seenInFront ?? startMs) - startMs));
 }

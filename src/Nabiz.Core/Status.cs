@@ -28,4 +28,16 @@ public static class Gauge
 
     public static double Fraction(double? value, double? max) => value is { } v && max > 0 ? Math.Clamp(v / max.Value, 0, 1) : 0;
     public static double Ping(double? ms, Threshold limit) => Fraction(ms, limit.Red / PingRedAt);
+
+    /// <summary>Hız kadranının üst sınırı: yaygın internet paketlerinden ilk yeten.</summary>
+    public static double SpeedMax(double? mbps)
+    {
+        if (mbps is not { } v) return 100;
+        foreach (var step in new double[] { 50, 100, 250, 500, 1000, 2500, 10000 }) if (v <= step) return step;
+        return v;
+    }
+
+    /// <summary>Olayların iki an arasındaki yeri (0-1). Dışarıda kalanlar atılır.</summary>
+    public static IReadOnlyList<double> Marks(IEnumerable<DateTimeOffset> times, DateTimeOffset from, DateTimeOffset to)
+        => to <= from ? [] : [.. times.Where(t => t >= from && t <= to).Select(t => (t - from) / (to - from))];
 }
