@@ -48,7 +48,7 @@ sealed class MonitorService(SettingsService settings) : IDisposable
     public void Start()
     {
         SystemEvents.PowerModeChanged += OnPower;
-        loops = [Task.Run(HardwareLoop), Task.Run(NetworkLoop), Task.Run(DiskLoop)];
+        loops = [Task.Run(HardwareLoop), Task.Run(NetworkLoop), Task.Run(DiskLoop), Task.Run(MemoryLoop)];
     }
 
     void OnPower(object sender, PowerModeChangedEventArgs e)
@@ -130,6 +130,13 @@ sealed class MonitorService(SettingsService settings) : IDisposable
     {
         var disks = DiskReader.Read();
         lock (gate) current = current with { DiskUsedPercent = disks };
+        return Task.CompletedTask;
+    }, () => { });
+
+    /// <summary>Program çok az bellek ayırdığı için .NET çöpü saatlerce toplamayabiliyor; kullanım 200 MB'a çıkıyordu.</summary>
+    Task MemoryLoop() => Loop("bellek", TimeSpan.FromMinutes(5), () =>
+    {
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         return Task.CompletedTask;
     }, () => { });
 
