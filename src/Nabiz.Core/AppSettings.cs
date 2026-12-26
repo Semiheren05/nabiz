@@ -1,0 +1,39 @@
+namespace Nabiz.Core;
+
+public sealed record AppSettings
+{
+    public static readonly IReadOnlyList<string> KnownOverlayItems = ["ping", "cpu", "gpu", "ram", "net"];
+
+    public Threshold Ping { get; init; } = new(50, 80);
+    public Threshold CpuTemp { get; init; } = new(80, 90);
+    public Threshold GpuTemp { get; init; } = new(75, 83);
+    public bool Notifications { get; init; } = true;
+    public bool StartWithWindows { get; init; }
+    public bool CpuTempEnabled { get; init; }
+    public bool OverlayVisible { get; init; } = true;
+    public double OverlayOpacity { get; init; } = 0.85;
+    public double? OverlayX { get; init; }
+    public double? OverlayY { get; init; }
+    public string Hotkey { get; init; } = "Ctrl+Shift+M";
+    public string[] OverlayItems { get; init; } = ["ping", "cpu", "gpu"];
+    public double? SpeedDownMbps { get; init; }
+    public double? SpeedUpMbps { get; init; }
+
+    /// <summary>Geçersiz alanları varsayılana çevirir; diğerlerine dokunmaz.</summary>
+    public AppSettings Normalize()
+    {
+        var d = new AppSettings();
+        var items = (OverlayItems ?? []).Where(KnownOverlayItems.Contains).Distinct().ToArray();
+        return this with
+        {
+            Ping = Ping is { IsValid: true } ? Ping : d.Ping,
+            CpuTemp = CpuTemp is { IsValid: true } ? CpuTemp : d.CpuTemp,
+            GpuTemp = GpuTemp is { IsValid: true } ? GpuTemp : d.GpuTemp,
+            OverlayOpacity = OverlayOpacity is >= 0.3 and <= 1 ? OverlayOpacity : d.OverlayOpacity,
+            Hotkey = string.IsNullOrWhiteSpace(Hotkey) ? d.Hotkey : Hotkey,
+            OverlayItems = items.Length > 0 ? items : d.OverlayItems,
+            SpeedDownMbps = SpeedDownMbps > 0 ? SpeedDownMbps : null,
+            SpeedUpMbps = SpeedUpMbps > 0 ? SpeedUpMbps : null,
+        };
+    }
+}
