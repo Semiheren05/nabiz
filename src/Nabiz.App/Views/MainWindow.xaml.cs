@@ -83,6 +83,31 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, max ? "Önceki boyut" : "Büyüt");
     }
 
+    double listScale = 1;
+
+    void OnRootSize(object sender, SizeChangedEventArgs e) => FitPages();
+
+    /// <summary>Kadranlı sayfalar pencereyi doldurur; yazı ağırlıklı sayfalar daha az büyür ki satırlar devleşmesin.</summary>
+    void FitPages()
+    {
+        const double railWidth = 82, topBar = 46;
+        var (w, h) = (Root.ActualWidth, Root.ActualHeight - topBar - 4);
+        var railScale = PageScale.For(w - railWidth - 20, h, 1.3);
+        if (Tabs.Template.FindName("Rail", Tabs) is FrameworkElement rail) Zoom(rail, railScale);
+        TopBar.Margin = new(railWidth * railScale + 16, 0, 6, 0);
+        w -= railWidth * railScale + 20;
+        listScale = PageScale.For(w, h, 1.35);
+        foreach (TabItem tab in Tabs.Items)
+            Zoom((FrameworkElement)tab.Content, tab == ProgramsTab || tab == SettingsTab ? listScale : PageScale.For(w, h, tab == GamesTab ? 1.8 : 2));
+        if (ProgramsTab.IsSelected) ShowPrograms();
+    }
+
+    static void Zoom(FrameworkElement page, double scale)
+    {
+        if (page.LayoutTransform is ScaleTransform old && old.ScaleX == scale) return;
+        page.LayoutTransform = new ScaleTransform(scale, scale);
+    }
+
     void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void OnMaximize(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     void OnCloseButton(object sender, RoutedEventArgs e) => Close();
@@ -402,7 +427,7 @@ public partial class MainWindow : Window
         if (processes.Count == 0) return;
         var h = monitor.Current.Hardware;
         RenderChoosers(h);
-        var top = ProcessGrouping.Top(processes, sort);
+        var top = ProcessGrouping.Top(processes, sort, PageScale.Rows(Root.ActualHeight - 50, listScale));
         var colors = shades[sort].Shades;
         var (ink, muted) = (Ui.Brush("Ink"), Ui.Brush("Muted"));
         static string Percent(double v) => v is > 0 and < 10 ? $"%{v:0.0}" : $"%{v:0}";

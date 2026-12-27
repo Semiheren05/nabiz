@@ -21,4 +21,8 @@ public class ProcessGroupingTests
     [Fact]
     public void Gpu_degeri_olmayan_sona_gider()
         => Assert.Equal(["b", "a"], ProcessGrouping.Top([new("a", 9, 9, null), new("b", 1, 1, 0)], SortKey.Gpu).Select(p => p.Name));
+
+    [Fact]
+    public void Esitlikte_cok_ram_kullanan_once_gelir()
+        => Assert.Equal(["c", "b", "a"], ProcessGrouping.Top([new("a", 0, 10, null), new("b", 0, 300, null), new("c", 1, 5, null)], SortKey.Cpu).Select(p => p.Name));
 }

@@ -30,5 +30,6 @@ public static class ProcessGrouping
                 SortKey.Gpu => p.GpuPercent ?? -1,
                 _ => p.CpuPercent,
             })
+            .ThenByDescending(p => p.RamMb)
             .Take(count).ToList();
 }
