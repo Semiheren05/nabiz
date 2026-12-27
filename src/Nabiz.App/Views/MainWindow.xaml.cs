@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     readonly Dictionary<SortKey, ChooserItem> choosers = [];
     readonly Dictionary<SortKey, (string Color, IReadOnlyList<Brush> Shades)> shades = [];
     bool introPlayed;
+    DateTimeOffset? lastBeat;
     SortKey sort = SortKey.Cpu;
     CancellationTokenSource? speedTest;
 
@@ -48,7 +49,7 @@ public partial class MainWindow : Window
         foreach (var t in Theme.All) AddTheme(t);
         programTimer.Tick += (_, _) => ReadPrograms();
         IsVisibleChanged += (_, _) => { UpdateProgramTimer(); if (IsVisible && reportsStale) LoadReports(); Render(); };
-        StateChanged += (_, _) => { UpdateProgramTimer(); Render(); };
+        StateChanged += (_, _) => { FitMaximized(); UpdateProgramTimer(); Render(); };
         LoadSettings();
         ShowSpeed();
         LoadReports();
@@ -66,17 +67,32 @@ public partial class MainWindow : Window
         if (handle == 0) return;
         var dark = ThemeResources.Current is { Light: true } ? 0 : 1;
         Native.DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-        // Başlık çubuğu pencereyle aynı renk (Windows 11); sıra mavi, yeşil, kırmızı.
-        var c = ((SolidColorBrush)Ui.Brush("Back")).Color;
-        var caption = c.B << 16 | c.G << 8 | c.R;
-        Native.DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
+        // Pencerenin ince kenar çizgisi temayla aynı (Windows 11); sıra mavi, yeşil, kırmızı.
+        var c = ((SolidColorBrush)Ui.Brush("Track")).Color;
+        var edge = c.B << 16 | c.G << 8 | c.R;
+        Native.DwmSetWindowAttribute(handle, 34, ref edge, sizeof(int));
     }
+
+    /// <summary>Büyütülen pencere ekranın dışına taşar; taşan kısım kadar içeri alınır.</summary>
+    void FitMaximized()
+    {
+        var max = WindowState == WindowState.Maximized;
+        Root.Margin = new(max ? 8 : 0);
+        MaximizeButton.Content = max ? "\uE923" : "\uE922";
+        MaximizeButton.ToolTip = max ? "Önceki boyut" : "Büyüt";
+        System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, max ? "Önceki boyut" : "Büyüt");
+    }
+
+    void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void OnMaximize(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    void OnCloseButton(object sender, RoutedEventArgs e) => Close();
 
     public void OnThemeChanged()
     {
         ColorCaption();
         foreach (var (key, (color, _)) in shades.ToList()) shades[key] = (color, Ui.Shades(color, Slices));
         ThemeResources.Redraw(this);
+        Pulse.Recolor(PulseBrush());
         ShowDials(settings.Current.SpeedDownMbps, settings.Current.SpeedUpMbps);
         ShowReport();
         ShowPrograms();
@@ -99,12 +115,24 @@ public partial class MainWindow : Window
     {
         if (!Showing) return;
         var d = monitor.Current;
+        Beat(d);
         if (Tabs.SelectedIndex == 0) RenderGeneral(d);
         else if (Tabs.SelectedIndex == 1) RenderConnection(d);
         else if (ProgramsTab.IsSelected) RenderChoosers(d.Hardware);
         else if (GamesTab.IsSelected) RenderGames();
         else if (SettingsTab.IsSelected) RenderPreview();
     }
+
+    /// <summary>Her yeni ping ölçümü üst çubukta bir atış olur.</summary>
+    void Beat(Snapshot d)
+    {
+        if (d.Ping is not { } ping || ping.Time == lastBeat) return;
+        lastBeat = ping.Time;
+        Pulse.Push(d.InternetMs is { } ms ? Gauge.Ping(ms, settings.Current.Ping) : 1, PulseBrush(), flow: games.Current is null);
+    }
+
+    Brush PulseBrush() => Ui.Brush(Status.Of(monitor.Current.Diagnosis, monitor.Current.Hardware, settings.Current, null).Level switch
+        { Level.Red => "Bad", Level.Yellow => "Warn", _ => "Net" });
 
     void RenderGeneral(Snapshot d)
     {

@@ -23,6 +23,7 @@ Oyunun üstünde duran küçük gösterge:
 ## Kullanım
 
 - `Ctrl+Shift+M` küçük göstergeyi açıp kapatır. Kısayolu, göstergedeki değerleri ve uyarı sınırlarını **Ayarlar** sekmesinden değiştirebilirsin.
+- Sayfalar soldaki raydadır. Üstteki nabız çizgisinde her atış bir saniyelik gecikmedir; gecikme arttıkça büyür, sorun olunca kırmızıya döner.
 - Genel sekmesinde bir göstergeye tıklayınca son 5 dakikanın grafiği açılır. Ekran kartında dış halka sıcaklık, iç halka doluluktur.
 - Rengi **Ayarlar → Tema** bölümünden değiştirebilirsin: Gece, Kor, Derin mor, Siyah ve Gündüz.
 - Oyun göstergesinin biçimini **Ayarlar → Biçim** ile seçersin: Hap, Tek kadran, Kart ya da Sade. Tek kadranda halkalar dıştan içe seçtiğin değerlerin sırasıyla durur; trafiğe ve "neyin sınırladığı" yazısına yer yoktur.
